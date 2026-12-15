@@ -14,6 +14,8 @@ import { headers } from 'next/headers';
 import Stripe from 'stripe';
 import { lazySingleton } from '@/lib/lazy-singleton';
 import { prisma } from '@/lib/prisma';
+import { calculateNetAmount } from '@/lib/stripe/client';
+import { getPlatformFeePercent } from '@/lib/stripe/plans';
 import { generateMagicLink } from '@/lib/auth/magic-link';
 import { sendMagicLinkEmail } from '@/lib/email/magic-link';
 
@@ -180,19 +182,15 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     },
   });
 
-  // 6. Calculate creator revenue (platform fee) and record the transaction
+  // 6. Calculate creator revenue (plan fee, Stripe fee) and record the transaction
   const amount = session.amount_total || 0;
-  const platformFeePercent = 8; // 8% platform fee
-  const creatorAmount = Math.round(amount * (100 - platformFeePercent) / 100);
+  const fees = await creatorFees(app.id, amount);
+  const creatorAmount = fees.netAmount;
 
   await prisma.transaction.create({
     data: {
       publishedAppId: app.id,
-      grossAmount: amount,
-      stripeFee: 0, // not fetched from the balance transaction
-      platformFee: amount - creatorAmount,
-      netAmount: creatorAmount,
-      platformFeePercent,
+      ...fees,
       currency: session.currency || 'usd',
       type: app.pricingModel === 'SUBSCRIPTION' ? 'SUBSCRIPTION_PAYMENT' : 'ONE_TIME_PAYMENT',
       status: 'SUCCEEDED',
@@ -213,7 +211,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     },
   });
 
-  console.log(`   ✅ Creator revenue: $${creatorAmount / 100} (${platformFeePercent}% fee)`);
+  console.log(`   ✅ Creator revenue: $${creatorAmount / 100} (${fees.platformFeePercent}% platform fee)`);
 
   // 8. Generate magic link and send email
   const magicLink = await generateMagicLink(user.id);
@@ -258,17 +256,13 @@ async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
 
   // Record transaction
   const amount = invoice.amount_paid;
-  const platformFeePercent = 8;
-  const creatorAmount = Math.round(amount * (100 - platformFeePercent) / 100);
+  const fees = await creatorFees(subscription.publishedAppId, amount);
+  const creatorAmount = fees.netAmount;
 
   await prisma.transaction.create({
     data: {
       publishedAppId: subscription.publishedAppId,
-      grossAmount: amount,
-      stripeFee: 0, // not fetched from the balance transaction
-      platformFee: amount - creatorAmount,
-      netAmount: creatorAmount,
-      platformFeePercent,
+      ...fees,
       currency: invoice.currency,
       type: 'SUBSCRIPTION_PAYMENT',
       status: 'SUCCEEDED',
@@ -323,4 +317,18 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
   });
 
   console.log(`   ✅ App subscription cancelled`);
+}
+
+/**
+ * Fees for a sale of this app: the creator's plan sets the platform fee
+ * (no paid plan pays the Starter rate), and the Stripe fee is estimated at
+ * 2.9% + 30c, as in the Connect webhook.
+ */
+async function creatorFees(publishedAppId: string, grossAmount: number) {
+  const app = await prisma.publishedApp.findUnique({
+    where: { id: publishedAppId },
+    select: { user: { select: { subscription: { select: { plan: true } } } } },
+  });
+  const platformFeePercent = getPlatformFeePercent(app?.user.subscription?.plan ?? 'FREE');
+  return { platformFeePercent, ...calculateNetAmount(grossAmount, platformFeePercent) };
 }

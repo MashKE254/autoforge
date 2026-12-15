@@ -107,9 +107,24 @@ export async function POST(request: NextRequest) {
     const input: GenerationJobInput = { jobId: job.id, prompt, mode, generatorType };
 
     if (process.env.TRIGGER_SECRET_KEY) {
-      await tasks.trigger<typeof generateApp>('generate-app', input, {
-        tags: [`job_${job.id}`],
-      });
+      try {
+        await tasks.trigger<typeof generateApp>('generate-app', input, {
+          tags: [`job_${job.id}`],
+        });
+      } catch (error) {
+        // Left RUNNING, the job would block retries of this prompt as a duplicate.
+        await prisma.generationJob
+          .update({
+            where: { id: job.id },
+            data: {
+              status: 'FAILED',
+              errorLog: `Could not start generation: ${error instanceof Error ? error.message : 'unknown error'}`,
+              generationCompletedAt: new Date(),
+            },
+          })
+          .catch((dbError) => console.error('Failed to mark job as failed:', dbError));
+        throw error;
+      }
     } else {
       after(() => runGenerationJob(input));
     }
