@@ -51,7 +51,6 @@
     "fast-xml-parser": "^4.3.3",
     "file-saver": "^2.0.5",
     "file-type": "^19.0.0",
-    "inngest": "^3.46.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.548.0",
     "nanoid": "^5.1.6",

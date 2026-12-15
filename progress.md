@@ -25,6 +25,8 @@ Trigger.dev v4, deployed on Vercel (Hobby plan).
   2. `f327764` Let the app build without runtime secrets
   3. `64d8bf9` Run the uptime cron daily so Vercel Hobby can deploy
   4. `866e9b3` Fail jobs whose dispatch fails; use real fees in the Stripe webhook
+  5. `89243b4` Add progress.md handoff log
+  6. Remove the unused `inngest` package (Vercel blocked the deploy over it)
 
 **Two chats on one branch:** if another chat is still watching PR #48,
 don't push to `claude/nifty-euler-26k160` from a second chat at the same
@@ -48,9 +50,15 @@ off `claude/nifty-euler-26k160` under a new name.
   - next 16.0.11 and react 19.2.9 (security patches); `pg` added.
 - **Type errors:** 164 → 0 (`npx tsc --noEmit`). `next build` passes, even
   with no environment variables set.
-- **Vercel:** every deploy since December 2025 failed because the Hobby plan
-  rejects a cron that runs more than once a day. `/api/cron/monitor` now
-  runs daily (`0 6 * * *`); on the Pro plan, set it back to `* * * * *`.
+- **Vercel:** no deploy has succeeded since 2025-11-01. Two blockers, both
+  fixed on this branch:
+  - The Hobby plan rejects a cron that runs more than once a day.
+    `/api/cron/monitor` now runs daily (`0 6 * * *`); on the Pro plan, set
+    it back to `* * * * *`.
+  - After a successful build, Vercel refused to deploy because the lockfile
+    had `inngest` 3.46.0 (a known vulnerability). The platform never
+    imported it; it only appears as text inside a generation prompt, so the
+    package was removed.
 
 ### 2. One generation path
 - **Flow:** `POST /api/generate` creates the job and returns its id at once.
@@ -81,15 +89,29 @@ off `claude/nifty-euler-26k160` under a new name.
   fee (`calculateNetAmount`).
 
 ## Open: PR #48
-- **Vercel preview builds** for `64d8bf9` and `866e9b3` were still running
-  at the last update.
-- **Database risk:** the `build` script runs `prisma migrate deploy` first.
-  Preview builds need a reachable `DATABASE_URL` / `DATABASE_DIRECT_URL`,
-  and if previews point at the production database, each one runs
-  migrations against it.
-- **New migration:** `20261215000000_add_quality_report` must be applied.
+- **Vercel:** the build for `89243b4` passed (log read 2026-12-15); only
+  the `inngest` block stopped the deploy. Waiting on the preview for the
+  commit that removes it.
+- **Database risk:** the `build` script runs `prisma migrate deploy` first,
+  and Vercel's preview builds use the same Neon database (`neondb`). That
+  is how `20261215000000_add_quality_report` got applied: the preview log
+  reports "No pending migrations". The change only adds a nullable column,
+  so code on `master` still works, but any future migration on any branch
+  will hit that database as soon as its preview builds. Consider a separate
+  preview database, or moving `migrate deploy` out of `build`.
+- **Slow installs:** a Vercel build takes about 13 minutes, nearly all of
+  it `npm install`. The Next.js build itself takes about a minute.
+  `puppeteer` (downloads Chromium) and `playwright` are the heaviest
+  dependencies; only `/api/screenshots/generate` uses Puppeteer.
 - **Not run:** a real end-to-end generation (no API key or database in the
   dev environment).
+
+## Local setup notes
+- Start from this branch, not `master`, until PR #48 merges.
+- If `npm ci` drops its connection (`ECONNRESET`), skip Puppeteer's
+  Chromium download (`PUPPETEER_SKIP_DOWNLOAD=true`) and retry with
+  `--fetch-retries=5`.
+- Node 20.9 or newer is required (Next 16).
 
 ## Backlog (found in the audit, not started)
 
