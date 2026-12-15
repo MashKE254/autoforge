@@ -113,6 +113,9 @@ export async function GET(
       status: job.status,
       progress: Math.round(progress),
       filesGenerated: job.files.length,
+      // The owner's own prompt and file paths, for the build screen.
+      prompt: job.prompt,
+      files: job.files.map((f) => f.path),
       estimatedTimeRemaining,
       errors: [
         ...(job.status === 'FAILED' && job.errorLog

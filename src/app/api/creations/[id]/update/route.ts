@@ -222,6 +222,8 @@ IMPORTANT:
           path: fileUpdate.path,
           action: 'updated',
           reason: fileUpdate.reason,
+          // The workspace applies the change to its editor and preview.
+          content: fileUpdate.content,
         });
 
         console.log(`[AI UPDATE] Updated file: ${fileUpdate.path}`);
@@ -241,6 +243,8 @@ IMPORTANT:
           path: fileUpdate.path,
           action: 'created',
           reason: fileUpdate.reason,
+          // The workspace applies the change to its editor and preview.
+          content: fileUpdate.content,
         });
 
         console.log(`[AI UPDATE] Created new file: ${fileUpdate.path}`);
