@@ -16,6 +16,7 @@ import { prisma } from "../../../../lib/prisma";
 // const prisma = new PrismaClient();
 
 import {
+  hasOAuthCredentials,
   pickAccountColumns,
   pickVerifiedGitHubEmail,
   type GitHubEmail,
@@ -34,11 +35,11 @@ const providers: NextAuthOptions["providers"] = [];
 
 // Only offer providers that are configured, so a missing key can't show a
 // button that always fails. The login page lists what's offered here.
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+if (hasOAuthCredentials(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET)) {
   providers.push(
     GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+      clientId: process.env.GOOGLE_CLIENT_ID!,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
       // Google and GitHub sign-ins with the same verified email address
       // share one AutoForge account (see the signIn callback).
       allowDangerousEmailAccountLinking: true,
@@ -46,10 +47,10 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   );
 }
 
-if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
+if (hasOAuthCredentials(process.env.GITHUB_CLIENT_ID, process.env.GITHUB_CLIENT_SECRET)) {
   const github = GithubProvider({
-    clientId: process.env.GITHUB_CLIENT_ID,
-    clientSecret: process.env.GITHUB_CLIENT_SECRET,
+    clientId: process.env.GITHUB_CLIENT_ID!,
+    clientSecret: process.env.GITHUB_CLIENT_SECRET!,
     allowDangerousEmailAccountLinking: true,
   });
   providers.push({

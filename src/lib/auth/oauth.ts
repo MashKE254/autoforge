@@ -4,6 +4,23 @@
  * Kept free of NextAuth and Prisma imports so they can be unit tested.
  */
 
+/**
+ * True when an OAuth client ID and secret are both set to real values.
+ *
+ * `.env.example` ships placeholders such as `your-google-client-id`. Copied
+ * as-is they are "set", so the sign-in button showed and Google answered
+ * `Error 401: invalid_client`. Placeholders now count as not configured.
+ */
+export function hasOAuthCredentials(
+  clientId: string | undefined,
+  clientSecret: string | undefined
+): boolean {
+  return [clientId, clientSecret].every((value) => {
+    const v = value?.trim() ?? '';
+    return v !== '' && !/^your[-_]|changeme|placeholder|^<.*>$/i.test(v);
+  });
+}
+
 /** Columns of the Prisma `Account` model (prisma/schema.prisma). */
 const ACCOUNT_COLUMNS = [
   'userId',
