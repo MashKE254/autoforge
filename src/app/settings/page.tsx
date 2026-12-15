@@ -1,15 +1,16 @@
 'use client';
 
-import { useSession } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
-import { Save, Loader2, Key, Trash2, CheckCircle2 } from 'lucide-react';
+import { Facts, Panel, Pill } from '@/components/account/billing-panels';
+import { ThemeToggle } from '@/components/brand/theme-toggle';
 
 interface KeyStatus {
   hasKey: boolean;
   last4: string | null;
 }
 
-export default function ProfileSettings() {
+export default function AccountSettings() {
   const { data: session } = useSession();
 
   // null until the saved-key status has loaded
@@ -71,102 +72,106 @@ export default function ProfileSettings() {
   };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-xl font-bold mb-1">Profile Information</h2>
-        <p className="text-sm text-gray-400">From the Google or GitHub account you sign in with</p>
-      </div>
-
-      <div className="grid gap-6">
-        <div className="grid gap-2">
-          <label className="text-sm font-medium text-gray-300">Display Name</label>
-          <input
-            type="text"
-            value={session?.user?.name || ''}
-            disabled
-            className="bg-[#0A0A0B] border border-white/10 rounded-lg px-4 py-2.5 opacity-50 cursor-not-allowed"
-          />
+    <div className="space-y-4">
+      <Panel title="Profile" description="From the Google or GitHub account you sign in with">
+        <div className="flex items-center gap-4">
+          {session?.user?.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={session.user.image} alt="" className="size-12 rounded-full border border-line" />
+          ) : (
+            <span className="grid size-12 place-items-center rounded-full bg-surface-2 font-display text-xl italic">
+              {(session?.user?.name || session?.user?.email || '?').charAt(0).toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-medium">{session?.user?.name || 'No name'}</p>
+            <p className="truncate text-sm text-ink-3">{session?.user?.email}</p>
+          </div>
         </div>
-        <div className="grid gap-2">
-          <label className="text-sm font-medium text-gray-300">Email Address</label>
-          <input
-            type="email"
-            value={session?.user?.email || ''}
-            disabled
-            className="bg-[#0A0A0B] border border-white/10 rounded-lg px-4 py-2.5 opacity-50 cursor-not-allowed"
-          />
-        </div>
-      </div>
+        <p className="mt-4 text-xs text-ink-4">To change these, change them on that account and sign in again.</p>
+      </Panel>
 
-      <hr className="border-white/10" />
-
-      <div>
-        <h2 className="text-xl font-bold mb-1">Your Anthropic API Key</h2>
-        <p className="text-sm text-gray-400">
-          Optional. With your own key, your generations and edits run on it and are billed to
-          your Anthropic account instead of AutoForge&apos;s. Get a key in the{' '}
+      <Panel
+        title="Your Anthropic API key"
+        description="Optional"
+        aside={keyStatus?.hasKey ? <Pill tone="good">In use</Pill> : null}
+      >
+        <p className="max-w-xl text-sm text-ink-2">
+          With your own key, your generations and edits run on it and are billed to your Anthropic account
+          instead of AutoForge&apos;s. Get one in the{' '}
           <a
             href="https://console.anthropic.com/settings/keys"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-violet-400 hover:text-violet-300 underline underline-offset-2"
+            className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink"
           >
             Anthropic Console
           </a>
-          . It is stored encrypted and never shown again.
+          . It&apos;s stored encrypted and never shown again.
         </p>
-      </div>
 
-      {keyStatus === null ? (
-        <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
-      ) : (
-        <div className="grid gap-4">
-          {keyStatus.hasKey && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-4 py-3">
-              <span className="flex items-center gap-2 text-sm text-emerald-300">
-                <CheckCircle2 className="w-4 h-4" />
-                Using your key <span className="font-mono">sk-ant-…{keyStatus.last4}</span>
-              </span>
-              <button
-                onClick={removeKey}
-                disabled={busy !== null}
-                className="flex items-center gap-1.5 text-sm text-gray-300 hover:text-red-300 disabled:opacity-50"
-              >
-                {busy === 'remove' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                Remove
-              </button>
+        {keyStatus === null ? (
+          <div className="skeleton mt-5 h-10 w-full rounded-lg" aria-hidden />
+        ) : (
+          <div className="mt-5 space-y-4">
+            {keyStatus.hasKey && (
+              <Facts
+                rows={[
+                  {
+                    label: 'Saved key',
+                    value: (
+                      <span className="flex items-center gap-3">
+                        <span className="font-mono">sk-ant-…{keyStatus.last4}</span>
+                        <button onClick={removeKey} disabled={busy !== null} className="text-sm text-ink-3 hover:text-danger disabled:opacity-50">
+                          {busy === 'remove' ? 'Removing…' : 'Remove'}
+                        </button>
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            )}
+
+            <div>
+              <label htmlFor="anthropic-key" className="text-sm text-ink-2">
+                {keyStatus.hasKey ? 'Replace it' : 'API key'}
+              </label>
+              <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="anthropic-key"
+                  type="password"
+                  placeholder="sk-ant-..."
+                  autoComplete="off"
+                  value={anthropicKey}
+                  onChange={(e) => setAnthropicKey(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && anthropicKey.trim() && saveKey()}
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-line-strong bg-canvas px-3 font-mono text-sm text-ink placeholder:text-ink-4 focus:border-ink-4 focus:outline-none"
+                />
+                <button
+                  onClick={saveKey}
+                  disabled={busy !== null || !anthropicKey.trim()}
+                  className="h-10 shrink-0 rounded-lg bg-ink px-5 text-sm font-medium text-canvas transition-opacity hover:opacity-85 disabled:opacity-40"
+                >
+                  {busy === 'save' ? 'Checking key…' : 'Save key'}
+                </button>
+              </div>
             </div>
-          )}
 
-          <div className="grid gap-2">
-            <label className="text-sm font-medium text-gray-300 flex items-center gap-2">
-              <Key className="w-4 h-4" /> {keyStatus.hasKey ? 'Replace key' : 'Anthropic API Key'}
-            </label>
-            <input
-              type="password"
-              placeholder="sk-ant-..."
-              autoComplete="off"
-              value={anthropicKey}
-              onChange={(e) => setAnthropicKey(e.target.value)}
-              className="bg-[#0A0A0B] border border-white/10 rounded-lg px-4 py-2.5 focus:outline-none focus:border-violet-500 font-mono"
-            />
+            {error && <p className="text-sm text-danger">{error}</p>}
+            {notice && <p className="text-sm text-ink-2">{notice}</p>}
           </div>
+        )}
+      </Panel>
 
-          {error && <p className="text-sm text-red-400">{error}</p>}
-          {notice && <p className="text-sm text-emerald-400">{notice}</p>}
+      <Panel title="Appearance" description="Follow your system, or pick one" aside={<ThemeToggle />}>
+        <p className="text-sm text-ink-3">Saved in this browser.</p>
+      </Panel>
 
-          <div className="flex justify-end">
-            <button
-              onClick={saveKey}
-              disabled={busy !== null || !anthropicKey.trim()}
-              className="flex items-center gap-2 bg-white text-black px-6 py-2.5 rounded-lg font-medium hover:bg-gray-100 transition-colors disabled:opacity-50"
-            >
-              {busy === 'save' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {busy === 'save' ? 'Checking key…' : 'Save Key'}
-            </button>
-          </div>
-        </div>
-      )}
+      <div className="flex justify-end pt-2">
+        <button onClick={() => signOut({ callbackUrl: '/' })} className="h-9 rounded-lg px-3 text-sm text-ink-3 hover:bg-surface-2 hover:text-ink">
+          Sign out
+        </button>
+      </div>
     </div>
   );
 }

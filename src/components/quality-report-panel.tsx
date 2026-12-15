@@ -14,28 +14,40 @@ function formatCounts(counts: CountBySeverity): string {
 
 function Row({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="flex justify-between gap-4 py-1.5 border-b border-white/5 last:border-0">
-      <span className="text-gray-400">{label}</span>
-      <span className="text-gray-200 text-right">{value}</span>
+    <div className="flex justify-between gap-4 border-b border-line py-2 last:border-0">
+      <span className="text-ink-3">{label}</span>
+      <span className="text-right font-mono text-ink">{value}</span>
     </div>
   );
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
-      <h3 className="text-sm font-semibold text-white">{title}</h3>
-      {note && <p className="mt-1 text-xs text-gray-500">{note}</p>}
-      <div className="mt-3 text-xs">{children}</div>
+    <section className="rounded-xl border border-line bg-surface p-5">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      {note && <p className="mt-1 text-xs text-ink-4">{note}</p>}
+      <div className="mt-3 text-[13px]">{children}</div>
     </section>
+  );
+}
+
+function Figure({ label, value, warn }: { label: string; value: string | number; warn?: boolean }) {
+  return (
+    <div className="bg-surface p-4">
+      <p className="text-xs text-ink-4">{label}</p>
+      <p className={`mt-1.5 font-mono text-2xl tabular-nums tracking-tight ${warn ? 'text-sun' : 'text-ink'}`}>{value}</p>
+    </div>
   );
 }
 
 export default function QualityReportPanel({ report }: { report: QualityReport | null }) {
   if (!report) {
     return (
-      <div className="p-6 text-sm text-gray-400">
-        No quality report for this generation. Apps generated before reports were added have none.
+      <div className="grid h-full place-items-center p-6 text-center">
+        <div className="max-w-sm">
+          <p className="font-display text-2xl italic">No report for this build.</p>
+          <p className="mt-2 text-sm text-ink-3">Apps generated before quality reports were added don&apos;t have one.</p>
+        </div>
       </div>
     );
   }
@@ -44,7 +56,18 @@ export default function QualityReportPanel({ report }: { report: QualityReport |
   const { validation, placeholders, tests } = measured;
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-4 text-sm">
+    <div className="h-full overflow-y-auto bg-canvas">
+      <div className="mx-auto max-w-3xl space-y-4 px-6 py-8 text-sm">
+      <div>
+        <h2 className="text-2xl font-semibold tracking-[-0.03em]">Quality</h2>
+        <p className="mt-1 text-sm text-ink-3">What was checked when the build finished. No overall score: just the counts.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-4">
+        <Figure label="Validation errors" value={validation.errors} warn={validation.errors > 0} />
+        <Figure label="Warnings" value={validation.warnings} />
+        <Figure label="Placeholders left" value={placeholders.count} warn={placeholders.count > 0} />
+        <Figure label="Test files" value={tests.testFiles} />
+      </div>
       <Section
         title="Measured"
         note={`Static checks run on all ${measured.files} files when generation finished.`}
@@ -61,7 +84,7 @@ export default function QualityReportPanel({ report }: { report: QualityReport |
           value={`${tests.sourceFilesWithTestFile} of ${tests.sourceFiles}`}
         />
         {[...validation.examples, ...placeholders.examples].length > 0 && (
-          <ul className="mt-3 space-y-1 font-mono text-[11px] text-gray-400">
+          <ul className="mt-3 space-y-1 font-mono text-[11px] text-ink-3">
             {[...validation.examples, ...placeholders.examples].map((ex, i) => (
               <li key={i}>
                 {ex.file}
@@ -107,12 +130,13 @@ export default function QualityReportPanel({ report }: { report: QualityReport |
       )}
 
       <Section title="Not measured">
-        <ul className="list-disc pl-4 space-y-1 text-gray-400">
+        <ul className="list-disc pl-4 space-y-1 text-ink-3">
           {notMeasured.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
       </Section>
+      </div>
     </div>
   );
 }

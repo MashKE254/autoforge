@@ -1,22 +1,26 @@
 /**
  * AutoForge Root Layout
- * 
+ *
  * File: src/app/layout.tsx
- * 
- * Root layout with providers and global styles
+ *
+ * Fonts, theme, header, footer and the dotted-canvas backdrop.
  */
 
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Geist, Geist_Mono, Instrument_Serif } from 'next/font/google';
 import { Providers } from '@/components/providers';
 import Header from '@/components/header';
-import { AnimatedBackground, Starfield } from '@/components/cosmic-background';
+import { SiteFooter } from '@/components/brand/site-footer';
 import './globals.css';
 
-const inter = Inter({ 
+const geist = Geist({ subsets: ['latin'], display: 'swap', variable: '--font-geist' });
+const geistMono = Geist_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-geist-mono' });
+const instrument = Instrument_Serif({
   subsets: ['latin'],
+  weight: '400',
+  style: ['normal', 'italic'],
   display: 'swap',
-  variable: '--font-inter',
+  variable: '--font-instrument',
 });
 
 export const metadata: Metadata = {
@@ -43,22 +47,24 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#0A0A0B',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f6f4ef' },
+    { media: '(prefers-color-scheme: dark)', color: '#0d0c0a' },
+  ],
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
-      <body className={`${inter.className} antialiased bg-black text-white min-h-screen`}>
-        <AnimatedBackground />
-        <Starfield />
+    <html
+      lang="en"
+      className={`${geist.variable} ${geistMono.variable} ${instrument.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
         <Providers>
           <Header />
           {children}
+          <SiteFooter />
         </Providers>
       </body>
     </html>

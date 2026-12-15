@@ -1,302 +1,201 @@
 'use client';
 
 /**
- * AutoForge Header - v0.dev/bolt.new Style
- * 
+ * AutoForge Header
+ *
  * File: src/components/header.tsx
- * 
- * Sleek, minimal header with glass effect
- * Updated with Recommender link and monetization links (Billing, Earnings)
+ *
+ * A quiet full-width bar: logo, sections, account. Hidden on the
+ * full-screen workspace.
  */
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
-import { useState } from 'react';
-import {
-  Menu,
-  X,
-  ChevronDown,
-  LogOut,
-  Settings,
-  CreditCard,
-  HelpCircle,
-  DollarSign,
-  Sparkles,
-  Lightbulb,
-  Store,
-  LayoutDashboard,
-  Key,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Menu, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Logo } from '@/components/brand/logo';
+import { ThemeToggle } from '@/components/brand/theme-toggle';
 
 const navLinks = [
-  { href: '/dashboard', label: 'Dashboard' },
-  { href: '/dashboard/creator', label: 'My Apps', icon: LayoutDashboard },
-  { href: '/marketplace', label: 'Marketplace', icon: Store },
-  { href: '/recommend', label: 'Recommender', icon: Lightbulb },
+  { href: '/dashboard', label: 'Dashboard', exact: true },
+  { href: '/dashboard/creator', label: 'My apps' },
+  { href: '/marketplace', label: 'Marketplace' },
+  { href: '/recommend', label: 'Recommender' },
+  { href: '/pricing', label: 'Pricing' },
 ];
 
+const accountLinks = [
+  { href: '/settings', label: 'Settings' },
+  { href: '/dashboard/billing', label: 'Billing' },
+  { href: '/dashboard/earnings', label: 'Earnings' },
+  { href: '/pricing', label: 'Plans' },
+];
+
+// Full-screen tools draw their own chrome.
+const HIDDEN_PREFIXES = ['/generate', '/workspace', '/preview'];
+
+function isActive(pathname: string, href: string, exact?: boolean) {
+  return exact ? pathname === href : pathname === href || pathname.startsWith(href + '/');
+}
+
 export default function Header() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? '';
   const { data: session } = useSession();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
-  // Don't show header on landing page
-  if (pathname === '/') return null;
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setUserMenuOpen(false);
+  }, [pathname]);
+
+  if (HIDDEN_PREFIXES.some((p) => pathname.startsWith(p))) return null;
+
+  const initial = (session?.user?.name?.[0] || session?.user?.email?.[0] || 'U').toUpperCase();
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0A0A0B]/80 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14">
-          {/* Logo */}
-          <div className="flex items-center">
-            <Link href="/" className="flex items-center gap-2">
-              <Image
-                src="/BASED IN.png"
-                alt="AutoForge Logo"
-                width={50}
-                height={50}
-                className="rounded-lg"
-              />
-            </Link>
-          </div>
-
-          {/* Centered Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-3 absolute left-1/2 -translate-x-1/2">
-            {navLinks.map((link) => {
-              const isActive = pathname === link.href || pathname.startsWith(link.href + '/');
-              const IconComponent = 'icon' in link ? link.icon : null;
-
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 ${
-                    isActive
-                      ? 'text-white bg-white/10'
-                      : 'text-gray-400 hover:text-white hover:bg-white/5'
-                  } ${link.href === '/recommend' ? 'text-violet-400 hover:text-violet-300' : ''}`}
-                >
-                  {IconComponent && <IconComponent className="w-4 h-4" />}
-                  {link.label}
-                </Link>
-              );
-            })}
+    <header
+      className={cn(
+        'sticky top-0 z-50 border-b transition-colors duration-300',
+        scrolled ? 'glass border-line' : 'border-transparent bg-canvas',
+      )}
+    >
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
+        <div className="flex items-center gap-10">
+          <Logo />
+          <nav className="hidden items-center gap-7 lg:flex">
+            {navLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={cn(
+                  'text-[13px] transition-colors',
+                  isActive(pathname, link.href, link.exact) ? 'text-ink' : 'text-ink-3 hover:text-ink',
+                )}
+              >
+                {link.label}
+              </Link>
+            ))}
           </nav>
+        </div>
 
-          {/* Right side */}
-          <div className="flex items-center gap-3">
-            {session ? (
+        <div className="flex items-center gap-2">
+          {session ? (
+            <>
+              <Link
+                href="/dashboard"
+                className="hidden h-8 items-center rounded-lg bg-ink px-3.5 text-[13px] font-medium text-canvas transition-opacity hover:opacity-85 sm:inline-flex"
+              >
+                New app
+              </Link>
               <div className="relative">
                 <button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+                  aria-label="Account menu"
+                  aria-expanded={userMenuOpen}
+                  className="grid size-8 place-items-center rounded-full border border-line-strong bg-surface text-[13px] font-medium text-ink transition-colors hover:border-ink-4"
                 >
-                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 flex items-center justify-center text-sm font-medium text-white">
-                    {session.user?.name?.[0] || session.user?.email?.[0] || 'U'}
-                  </div>
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                  {initial}
                 </button>
 
-                {/* User Dropdown */}
                 {userMenuOpen && (
                   <>
-                    <div 
-                      className="fixed inset-0 z-40" 
-                      onClick={() => setUserMenuOpen(false)} 
-                    />
-                    <div className="absolute right-0 mt-2 w-56 bg-[#1A1A1C] border border-white/10 rounded-xl shadow-2xl z-50 py-2 animate-scale-in origin-top-right">
-                      {/* User Info */}
-                      <div className="px-4 py-2 border-b border-white/10">
-                        <p className="text-sm font-medium text-white truncate">
-                          {session.user?.name || 'User'}
-                        </p>
-                        <p className="text-xs text-gray-500 truncate">
-                          {session.user?.email}
-                        </p>
+                    <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
+                    <div className="absolute right-0 z-50 mt-2 w-60 origin-top-right animate-scale-in rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-lift)]">
+                      <div className="border-b border-line px-3 pb-2.5 pt-2">
+                        <p className="truncate text-[13px] font-medium text-ink">{session.user?.name || 'Your account'}</p>
+                        <p className="truncate text-xs text-ink-4">{session.user?.email}</p>
                       </div>
-
-                      {/* Account Links */}
                       <div className="py-1">
-                        <Link
-                          href="/settings"
-                          className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/5"
-                          onClick={() => setUserMenuOpen(false)}
-                        >
-                          <Settings className="w-4 h-4" />
-                          Settings
-                        </Link>
-                        <Link
-                          href="/dashboard/billing"
-                          className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/5"
-                          onClick={() => setUserMenuOpen(false)}
-                        >
-                          <CreditCard className="w-4 h-4" />
-                          Billing
-                        </Link>
-                        <Link
-                          href="/dashboard/earnings"
-                          className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/5"
-                          onClick={() => setUserMenuOpen(false)}
-                        >
-                          <DollarSign className="w-4 h-4" />
-                          Earnings
-                        </Link>
-                        <Link
-                          href="/settings/api-keys"
-                          className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/5"
-                          onClick={() => setUserMenuOpen(false)}
-                        >
-                          <Key className="w-4 h-4" />
-                          API Keys
-                        </Link>
-                        <Link
-                          href="/help"
-                          className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/5"
-                          onClick={() => setUserMenuOpen(false)}
-                        >
-                          <HelpCircle className="w-4 h-4" />
-                          Help
-                        </Link>
+                        {accountLinks.map(({ href, label }) => (
+                          <Link
+                            key={href}
+                            href={href}
+                            className="block rounded-md px-3 py-1.5 text-[13px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+                          >
+                            {label}
+                          </Link>
+                        ))}
                       </div>
-
-                      {/* Upgrade CTA (show if not subscribed) */}
-                      <div className="border-t border-white/10 py-1">
-                        <Link
-                          href="/pricing"
-                          className="flex items-center gap-2 px-4 py-2 text-sm text-violet-400 hover:text-violet-300 hover:bg-white/5"
-                          onClick={() => setUserMenuOpen(false)}
-                        >
-                          <Sparkles className="w-4 h-4" />
-                          Upgrade Plan
-                        </Link>
+                      <div className="flex items-center justify-between border-t border-line px-3 py-2.5">
+                        <span className="text-[13px] text-ink-3">Theme</span>
+                        <ThemeToggle />
                       </div>
-
-                      {/* Sign Out */}
-                      <div className="border-t border-white/10 py-1">
-                        <button
-                          onClick={() => signOut()}
-                          className="flex items-center gap-2 w-full px-4 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-white/5"
-                        >
-                          <LogOut className="w-4 h-4" />
-                          Sign out
-                        </button>
-                      </div>
+                      <button
+                        onClick={() => signOut()}
+                        className="block w-full rounded-md border-t border-line px-3 py-2 text-left text-[13px] text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+                      >
+                        Sign out
+                      </button>
                     </div>
                   </>
                 )}
               </div>
-            ) : (
-              <>
-                <Link
-                  href="/auth/signin"
-                  className="px-3 py-1.5 text-sm text-gray-400 hover:text-white transition-colors"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  href="/auth/signin"
-                  className="px-4 py-1.5 text-sm font-medium bg-white text-black rounded-lg hover:bg-gray-100 transition-colors"
-                >
-                  Get Started
-                </Link>
-              </>
-            )}
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="hidden h-8 items-center px-3 text-[13px] text-ink-3 transition-colors hover:text-ink sm:inline-flex"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex h-8 items-center rounded-lg bg-ink px-3.5 text-[13px] font-medium text-canvas transition-opacity hover:opacity-85"
+              >
+                Get started
+              </Link>
+            </>
+          )}
 
-            {/* Mobile menu button */}
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 text-gray-400 hover:text-white"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-          </div>
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Menu"
+            aria-expanded={mobileMenuOpen}
+            className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink lg:hidden"
+          >
+            {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
+          </button>
         </div>
       </div>
 
-      {/* Mobile Navigation */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-white/10 bg-[#0A0A0B]">
-          <nav className="px-4 py-4 space-y-1">
-            {navLinks.map((link) => {
-              const IconComponent = 'icon' in link ? link.icon : null;
-              
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors ${
-                    pathname === link.href || pathname.startsWith(link.href + '/')
-                      ? 'text-white bg-white/10'
-                      : 'text-gray-400 hover:text-white hover:bg-white/5'
-                  } ${link.href === '/recommend' ? 'text-violet-400' : ''}`}
-                >
-                  {IconComponent && <IconComponent className="w-4 h-4" />}
-                  {link.label}
-                </Link>
-              );
-            })}
-            
-            {/* Mobile-only account links when logged in */}
+        <div className="border-t border-line bg-canvas px-6 py-3 lg:hidden">
+          <nav className="flex flex-col">
+            {navLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={cn(
+                  'py-2.5 text-[15px]',
+                  isActive(pathname, link.href, link.exact) ? 'text-ink' : 'text-ink-3',
+                )}
+              >
+                {link.label}
+              </Link>
+            ))}
             {session && (
               <>
-                <div className="border-t border-white/10 my-2 pt-2">
-                  <Link
-                    href="/settings"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
-                  >
-                    <Settings className="w-4 h-4" />
-                    Settings
+                <div className="my-2 border-t border-line" />
+                {accountLinks.map(({ href, label }) => (
+                  <Link key={href} href={href} className="py-2.5 text-[15px] text-ink-3">
+                    {label}
                   </Link>
-                  <Link
-                    href="/dashboard/billing"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    Billing
-                  </Link>
-                  <Link
-                    href="/dashboard/earnings"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
-                  >
-                    <DollarSign className="w-4 h-4" />
-                    Earnings
-                  </Link>
-                  <Link
-                    href="/settings/api-keys"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
-                  >
-                    <Key className="w-4 h-4" />
-                    API Keys
-                  </Link>
-                  <Link
-                    href="/help"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5"
-                  >
-                    <HelpCircle className="w-4 h-4" />
-                    Help
-                  </Link>
-                </div>
-                <div className="border-t border-white/10 my-2 pt-2">
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      signOut();
-                    }}
-                    className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-red-400 hover:text-red-300 hover:bg-white/5"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    Sign out
-                  </button>
-                </div>
+                ))}
+                <button onClick={() => signOut()} className="py-2.5 text-left text-[15px] text-ink-3">
+                  Sign out
+                </button>
               </>
             )}
           </nav>

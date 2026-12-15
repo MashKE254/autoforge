@@ -182,8 +182,11 @@ Sign-up is the first sign-in; there is no separate form.
    - Set `NEXTAUTH_SECRET` and `ENCRYPTION_KEY` to random 32-byte hex:
      `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
    - Fill in `ANTHROPIC_API_KEY`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-   - **Blank out every placeholder you don't fill in.** A placeholder
-     `GITHUB_CLIENT_ID` makes a GitHub button appear that always fails.
+   - Placeholders such as `your-google-client-id` now count as not set
+     (`hasOAuthCredentials` in `src/lib/auth/oauth.ts`), so that provider's
+     button is hidden. Before this, Google answered the placeholder with
+     `Error 401: invalid_client`. With no real Google or GitHub values, the
+     login page says sign-in isn't available.
 5. **Google:** add `http://localhost:3000/api/auth/callback/google` to the
    OAuth client's authorized redirect URIs.
 6. **Run:** `npx prisma generate`, then `npx prisma migrate deploy`, then
@@ -220,6 +223,71 @@ made from `claude/nifty-euler-26k160`. If PR #48 merges first, rebase it onto
   `src/lib`. Put behavior changes in their own commits.
 - **Could add:** the missing `/privacy`, `/terms`, `/docs` and `/contact`
   pages (backlog item 7). Every page links to them.
+
+### Redesign status (2026-12-15)
+- **Look:** quiet and typographic. Warm paper (light) and near-black (dark)
+  themes via `next-themes` (`defaultTheme="system"`). One accent, `ember`,
+  used sparingly; `sky`, `mint`, `sun`, `danger` only for status. No
+  gradients, glows, blurred blobs, purple, emoji or decorative icons. Do not
+  bring them back.
+- **Use tokens, never raw colours** (`src/app/globals.css`): `bg-canvas` /
+  `bg-surface` / `bg-surface-2` / `bg-sunken`, `text-ink` / `text-ink-2..4`,
+  `border-line` / `border-line-strong`. Code panels stay dark in both themes.
+- **Icons:** only functional ones (spinner, menu/close, chevrons, copy/check,
+  search, file tree, send). Buttons say what they do in words.
+- **Fonts:** Geist (sans), Geist Mono, Instrument Serif (italic, for one
+  accent word in a headline, at most).
+- **Shared pieces:** `src/components/brand/` (logo mask of `/BASED IN.png`,
+  segmented Auto/Light/Dark toggle, footer). The landing-page cursor
+  animations are plain classes in `globals.css` (`.cursor-a/b/c`): Tailwind's
+  `@theme` keyframes are dropped when no utility uses them.
+- **Hand-designed:** landing, login, header, footer, pricing, marketplace
+  hero, and (second round) the build screen, the dashboard, My apps, the
+  workspace, app details, earnings, billing, projects and settings. Other pages were cleaned up
+  mechanically and still need their own pass.
+- **Build screen** (`src/components/build/`): `/generate` and
+  `/generate/progress/[jobId]` render the same `BuildScreen`, without the
+  site header and footer. The sketch board is an illustration, labelled as
+  one; the stage list is paced by elapsed time because the generator doesn't
+  report its phases yet. What's real: status, elapsed time, the prompt, and
+  the file list (the progress API now returns `prompt` and `files`). Reporting
+  real phases would mean saving the generator's `onProgress` messages on the
+  job.
+- **`MiniSketch`** gives dashboard and My apps cards a thumbnail when a job
+  has no screenshot.
+- **Workspace** (`src/components/ai-workspace.tsx`, pieces in
+  `src/components/workspace/`): one top bar (app name, Sandbox/Live/Free
+  preview chip, Preview/Code/Quality/Console, one primary action), the
+  assistant on the left, and the preview in a desktop/tablet/phone frame.
+  **The assistant chat now works** (it had no handler before): it calls
+  `POST /api/creations/[id]/update`, which now also returns each changed
+  file's `content`, so the editor and the running sandbox pick up the change
+  and the changed files are marked in the tree. The result page passes the
+  job's `prompt` to show as the brief. Go live and Upgrade dialogs were
+  rewritten in `workspace/`; Deploy and Monetize modals are unchanged.
+  Checked in a browser with sample files and a stubbed update API, not with a
+  real job.
+- The global focus ring lives in `@layer base` so components can replace it.
+- **Not checked in a browser with real data** (need a signed-in session):
+  dashboard/*, projects, create, portal, generate/progress, the workspace.
+  The build screen, dashboard, My apps and workspace were checked with
+  sample data on temporary pages (since deleted).
+- **Account pages** share `src/components/account/billing-panels.tsx`
+  (`PlanPanel`, `PayoutPanel`, `Panel`, `Pill`, `Facts`). `/dashboard/billing`
+  shows both panels; `/settings/billing` (Plan) and `/settings/monetization`
+  (Payouts) show one each. Removed invented content: the hard-coded
+  Starter/Pro plan cards and dead Upgrade button on `/settings/billing`, the
+  fake "Connect with Stripe" toggle and pricing default on
+  `/settings/monetization`, "+12% vs last month" and the unverified payout
+  rules (Fridays, $10 minimum, flat 8%) on earnings, and the "automatically
+  redeploys" claim on app details (redeploy is still a TODO in the update
+  route). The Stripe Connect country is still hard-coded (`AE`) in
+  `billing-panels.tsx`.
+- App details links to files with `/generate/result/[id]?file=path`, which
+  opens the workspace's Code view on that file.
+- **Open content issues:** the partners page shows stats and testimonials
+  that look made up ($2.4M+ paid, 2,400+ partners); the footer links to
+  `/docs`, `/contact`, `/privacy`, `/terms`, which don't exist yet.
 
 ## Backlog (found in the audit, not started)
 

@@ -56,7 +56,7 @@ export function MarketplaceFilters({
           variant="ghost"
           size="sm"
           onClick={clearFilters}
-          className="w-full justify-start text-gray-400 hover:text-white px-0"
+          className="w-full justify-start text-ink-3 hover:text-ink px-0"
         >
           <X className="h-4 w-4 mr-2" />
           Clear filters
@@ -65,14 +65,14 @@ export function MarketplaceFilters({
 
       {/* Categories */}
       <div>
-        <h3 className="text-xs font-medium text-gray-500 mb-4 tracking-wide uppercase">Category</h3>
+        <h3 className="text-xs font-medium text-ink-4 mb-4 tracking-wide uppercase">Category</h3>
         <div className="space-y-1">
           <button
             onClick={() => updateFilter('category', null)}
             className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${
               !selectedCategory
-                ? 'bg-violet-500/20 text-violet-400 font-medium border border-violet-500/30'
-                : 'text-gray-400 hover:bg-white/[0.05]'
+                ? 'bg-ember/20 text-ember font-medium border border-ember/30'
+                : 'text-ink-3 hover:bg-surface-2'
             }`}
           >
             All
@@ -83,15 +83,15 @@ export function MarketplaceFilters({
               onClick={() => updateFilter('category', category.slug)}
               className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors flex items-center justify-between ${
                 selectedCategory === category.slug
-                  ? 'bg-violet-500/20 text-violet-400 font-medium border border-violet-500/30'
-                  : 'text-gray-400 hover:bg-white/[0.05]'
+                  ? 'bg-ember/20 text-ember font-medium border border-ember/30'
+                  : 'text-ink-3 hover:bg-surface-2'
               }`}
             >
               <span className="flex items-center gap-2">
                 <span className="text-base">{category.icon}</span>
                 <span>{category.name}</span>
               </span>
-              <span className={`text-xs ${selectedCategory === category.slug ? 'text-violet-300' : 'text-gray-500'}`}>
+              <span className={`text-xs ${selectedCategory === category.slug ? 'text-ember' : 'text-ink-4'}`}>
                 {category.count}
               </span>
             </button>
@@ -101,7 +101,7 @@ export function MarketplaceFilters({
 
       {/* Pricing */}
       <div>
-        <h3 className="text-xs font-medium text-gray-500 mb-4 tracking-wide uppercase">Pricing</h3>
+        <h3 className="text-xs font-medium text-ink-4 mb-4 tracking-wide uppercase">Pricing</h3>
         <RadioGroup
           value={selectedPricing || 'all'}
           onValueChange={(value) =>
@@ -109,20 +109,20 @@ export function MarketplaceFilters({
           }
         >
           <div className="space-y-1">
-            <div className={`flex items-center space-x-3 px-3 py-2 rounded-md cursor-pointer transition-colors ${!selectedPricing || selectedPricing === 'all' ? 'bg-violet-500/20 text-violet-400 border border-violet-500/30' : 'text-gray-400 hover:bg-white/[0.05]'}`}>
-              <RadioGroupItem value="all" id="pricing-all" className={!selectedPricing || selectedPricing === 'all' ? 'border-violet-400' : ''} />
+            <div className={`flex items-center space-x-3 px-3 py-2 rounded-md cursor-pointer transition-colors ${!selectedPricing || selectedPricing === 'all' ? 'bg-ember/20 text-ember border border-ember/30' : 'text-ink-3 hover:bg-surface-2'}`}>
+              <RadioGroupItem value="all" id="pricing-all" className={!selectedPricing || selectedPricing === 'all' ? 'border-ember' : ''} />
               <Label htmlFor="pricing-all" className="cursor-pointer text-sm flex-1">
                 All
               </Label>
             </div>
-            <div className={`flex items-center space-x-3 px-3 py-2 rounded-md cursor-pointer transition-colors ${selectedPricing === 'free' ? 'bg-violet-500/20 text-violet-400 border border-violet-500/30' : 'text-gray-400 hover:bg-white/[0.05]'}`}>
-              <RadioGroupItem value="free" id="pricing-free" className={selectedPricing === 'free' ? 'border-violet-400' : ''} />
+            <div className={`flex items-center space-x-3 px-3 py-2 rounded-md cursor-pointer transition-colors ${selectedPricing === 'free' ? 'bg-ember/20 text-ember border border-ember/30' : 'text-ink-3 hover:bg-surface-2'}`}>
+              <RadioGroupItem value="free" id="pricing-free" className={selectedPricing === 'free' ? 'border-ember' : ''} />
               <Label htmlFor="pricing-free" className="cursor-pointer text-sm flex-1">
                 Free
               </Label>
             </div>
-            <div className={`flex items-center space-x-3 px-3 py-2 rounded-md cursor-pointer transition-colors ${selectedPricing === 'paid' ? 'bg-violet-500/20 text-violet-400 border border-violet-500/30' : 'text-gray-400 hover:bg-white/[0.05]'}`}>
-              <RadioGroupItem value="paid" id="pricing-paid" className={selectedPricing === 'paid' ? 'border-violet-400' : ''} />
+            <div className={`flex items-center space-x-3 px-3 py-2 rounded-md cursor-pointer transition-colors ${selectedPricing === 'paid' ? 'bg-ember/20 text-ember border border-ember/30' : 'text-ink-3 hover:bg-surface-2'}`}>
+              <RadioGroupItem value="paid" id="pricing-paid" className={selectedPricing === 'paid' ? 'border-ember' : ''} />
               <Label htmlFor="pricing-paid" className="cursor-pointer text-sm flex-1">
                 Paid
               </Label>

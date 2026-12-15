@@ -15,6 +15,7 @@ import type { QualityReport } from '@/lib/generation/quality-report';
 
 interface PageProps {
   params: Promise<{ jobId: string }>;
+  searchParams: Promise<{ file?: string | string[] }>;
 }
 
 interface PlanStep {
@@ -23,8 +24,10 @@ interface PlanStep {
   [key: string]: unknown;
 }
 
-export default async function ResultPage({ params }: PageProps) {
+export default async function ResultPage({ params, searchParams }: PageProps) {
   const { jobId } = await params;
+  // ?file=path opens the workspace on that file (links from the app details page).
+  const { file } = await searchParams;
 
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -76,6 +79,8 @@ export default async function ResultPage({ params }: PageProps) {
     <AIWorkspace
       plan={plan}
       projectName={projectName}
+      prompt={job.prompt}
+      initialFile={typeof file === 'string' ? file : undefined}
       jobId={jobId}
       initialFiles={initialFiles}
       generationMode={job.generationMode === 'SINGLE_USER' ? 'PERSONAL' : job.generationMode}
