@@ -1,0 +1,154 @@
+# AutoForge: progress log
+
+Handoff notes so a new chat can pick up the work. Read this first, then
+`HOW_IT_WORKS_NOW.md` for how generation runs today. Update this file
+whenever something here stops being true.
+
+_Last updated: 2026-12-15_
+
+## What AutoForge is
+
+An AI app builder. A user describes an app, Claude generates a Next.js
+codebase, the user previews it in the browser (WebContainer), then can "Go
+Live" (Supabase, Clerk, Stripe and Vercel provisioning), sell it on the
+marketplace, and get paid through Stripe Connect.
+
+Stack: Next.js 16 / React 19, Prisma + Postgres, NextAuth, Anthropic SDK,
+Trigger.dev v4, deployed on Vercel (Hobby plan).
+
+## Where the work is
+
+- Branch: `claude/nifty-euler-26k160`
+- Pull request: https://github.com/MashKE254/autoforge/pull/48 (base `master`, open, not merged)
+- Commits on the branch:
+  1. `9d648d3` Unify app generation, fix the build, replace invented quality scores
+  2. `f327764` Let the app build without runtime secrets
+  3. `64d8bf9` Run the uptime cron daily so Vercel Hobby can deploy
+  4. `866e9b3` Fail jobs whose dispatch fails; use real fees in the Stripe webhook
+
+**Two chats on one branch:** if another chat is still watching PR #48,
+don't push to `claude/nifty-euler-26k160` from a second chat at the same
+time. Either wait until #48 is merged and branch from `master`, or branch
+off `claude/nifty-euler-26k160` under a new name.
+
+## Done (PR #48)
+
+### 1. Critical breakage
+- **Model calls:** every Claude call used retired models. All calls now go
+  through `src/lib/ai/claude.ts`.
+  - Defaults: `claude-sonnet-5-5` for generation, `claude-haiku-5-5` for
+    fast tasks. Override with `CLAUDE_GENERATION_MODEL` / `CLAUDE_FAST_MODEL`.
+  - The helper always streams, sets an effort level, reads text blocks by
+    type, and raises `ClaudeRefusalError` on refusals.
+  - Server-side refusal fallback (`fallbacks: "default"`) is on for the
+    generation model. Delete that line in `claude.ts` to turn it off.
+- **Dependencies:**
+  - `@anthropic-ai/sdk` 0.68 → 0.137. Deliberately below 1.0, which changes
+    the API version.
+  - next 16.0.11 and react 19.2.9 (security patches); `pg` added.
+- **Type errors:** 164 → 0 (`npx tsc --noEmit`). `next build` passes, even
+  with no environment variables set.
+- **Vercel:** every deploy since December 2025 failed because the Hobby plan
+  rejects a cron that runs more than once a day. `/api/cron/monitor` now
+  runs daily (`0 6 * * *`); on the Pro plan, set it back to `* * * * *`.
+
+### 2. One generation path
+- **Flow:** `POST /api/generate` creates the job and returns its id at once.
+  `runGenerationJob` (`src/lib/generation/run-job.ts`) does the work:
+  through the Trigger.dev task `generate-app` when `TRIGGER_SECRET_KEY` is
+  set, otherwise in-process after the response (300s limit).
+- **Router:** `unifiedGenerator.generate()` is the only one. The
+  recommender's generator type now reaches it.
+- **Ownership:** `/generate/result/[jobId]` checks that the signed-in user
+  owns the job. `/workspace/*` and `/job/*` redirect there.
+- **Deleted:** duplicate generators, dead API routes, old pages and
+  components, unused integration clients, and a broken WebContainer
+  "snapshot" helper.
+
+### 3. Honest quality
+- **Removed:** the invented 0-100 scores and grades.
+- **Added:** `src/lib/generation/quality-report.ts`, stored per job as
+  `GenerationJob.qualityReport`. It holds measured checks, AI-review
+  finding counts, and a not-measured list. It shows on the workspace's
+  Quality tab.
+- **Agent order:** the multi-agent edit passes now run in sequence; in
+  parallel, the performance pass overwrote the other two passes' edits.
+
+### Review follow-ups (Codex, all fixed and resolved)
+- A failed Trigger.dev dispatch now marks the job `FAILED` instead of
+  leaving it `RUNNING`.
+- The Stripe webhook uses the creator's plan fee and the estimated Stripe
+  fee (`calculateNetAmount`).
+
+## Open: PR #48
+- **Vercel preview builds** for `64d8bf9` and `866e9b3` were still running
+  at the last update.
+- **Database risk:** the `build` script runs `prisma migrate deploy` first.
+  Preview builds need a reachable `DATABASE_URL` / `DATABASE_DIRECT_URL`,
+  and if previews point at the production database, each one runs
+  migrations against it.
+- **New migration:** `20261215000000_add_quality_report` must be applied.
+- **Not run:** a real end-to-end generation (no API key or database in the
+  dev environment).
+
+## Backlog (found in the audit, not started)
+
+Highest value first:
+
+1. **Long generations time out without Trigger.dev.** In-process jobs get
+   300s; multi-agent runs need longer. Set up Trigger.dev
+   (`TRIGGER_SECRET_KEY`) or limit multi-agent use.
+2. **Multi-agent cost.** It makes one or more model calls per component
+   file per agent. Measure cost per job before keeping it on by default
+   (`SKIP_QUALITY_CHECKS=true` turns it off).
+3. **Marketplace magic-link login doesn't sign the buyer in**
+   (`src/app/apps/auth/magic/route.ts` has a TODO). Buyers can't reach what
+   they paid for.
+4. **`/api/creations/[id]/update`** shows the model only the first 500
+   characters of up to 10 files, then asks for complete file contents, so
+   it can overwrite files with guesses.
+5. **`/api/cron/monitor` and `/api/cron/cleanup` are open if `CRON_SECRET`
+   is unset.**
+6. **The generation cache is in memory** (`src/lib/generation-cache.ts`).
+   It isn't shared between serverless instances or the Trigger.dev worker,
+   and it is keyed by prompt across all users.
+7. **Missing pages:** `/privacy`, `/terms`, `/docs` and `/contact` are
+   linked but don't exist. The legal pages need real text from the owner.
+8. **Conflicting COEP headers:** `vercel.json` sets `require-corp`;
+   `next.config.ts` sets `credentialless`.
+9. **Unwired features:** shareable preview links (`/api/preview/create`,
+   `/preview/[previewId]`) and `ShareButton` exist but nothing links to
+   them.
+10. **Login drops the generator choice:** `/recommend` → login →
+    `/dashboard` loses the `generator` query parameter.
+11. **Marketplace pages show claims no creator made:** generic "What's
+    included" features and a "30-day money-back guarantee"
+    (`src/app/marketplace/[slug]/page.tsx`).
+12. **`npm audit`** reports 188 vulnerable packages.
+13. **Lint:** `npm run lint` (`eslint src`) reports pre-existing errors.
+14. **Old notes:** most root `*.md` files are session notes from earlier
+    work, and several are marked historical. Consider moving them to
+    `docs/archive/`.
+
+## How to check your work
+```bash
+npx tsc --noEmit
+```
+```bash
+npx vitest run
+```
+```bash
+npx next build
+```
+- `npx tsc --noEmit` must report 0 errors.
+- `npx vitest run` should show 22 tests passing (`src/**/__tests__`).
+- `npx next build` must pass with no environment variables set.
+
+## Repo conventions
+- **Trigger.dev:** v4 only. Import from `@trigger.dev/sdk`, never
+  `@trigger.dev/sdk/v3` or `client.defineJob` (see `AGENTS.md`).
+- **Claude calls:** go through `src/lib/ai/claude.ts`
+  (`generateText` / `streamMessage`). Don't send `temperature`, and don't
+  read `content[0]`.
+- **Clients that need API keys:** build them on first use
+  (`src/lib/lazy-singleton.ts`), so builds work without secrets.
