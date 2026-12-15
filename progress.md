@@ -29,9 +29,11 @@ Trigger.dev v4, deployed on Vercel (Hobby plan).
   6. `e27e764` Remove the unused `inngest` package (Vercel blocked the deploy over it)
   7. `a6792fa` Record the first successful Vercel deploy in progress.md
   8. `8cedacd` Fix Google/GitHub sign-in and sign-up (see "Sign-in" below)
-  9. Let users bring their own Anthropic API key (see section 5)
+  9. `5288881` Let users bring their own Anthropic API key (see section 5)
+  10. Record the Vercel pause and the local redesign in progress.md
 
-**Two chats on one branch:** if another chat is still watching PR #48,
+**Two places on one branch:** the owner's local redesign starts from this
+branch (see "Next: frontend redesign"). If another chat is still watching PR #48,
 don't push to `claude/nifty-euler-26k160` from a second chat at the same
 time. Either wait until #48 is merged and branch from `master`, or branch
 off `claude/nifty-euler-26k160` under a new name.
@@ -139,30 +141,85 @@ Sign-up is the first sign-in; there is no separate form.
   fee (`calculateNetAmount`).
 
 ## Open: PR #48
-- **Vercel:** the preview for `e27e764` deployed successfully on
-  2026-12-15, the first successful Vercel deploy since 2025-11-01. The PR
-  is mergeable with all checks green. Nothing has been clicked through on
-  the preview yet.
+- **Vercel is paused** (turned off in the Vercel dashboard by the owner while
+  AutoForge is in development), so the PR gets no Vercel checks.
+  - Last successful preview: `8cedacd` (sign-in fixes). BYOK (`5288881`) was
+    never built on Vercel.
+  - Before turning deploys back on:
+    - set `ENCRYPTION_KEY` (Production and Preview)
+    - register the OAuth callback URLs (section 4)
+    - deal with the database risk below
 - **Database risk:** the `build` script runs `prisma migrate deploy` first,
-  and Vercel's preview builds use the same Neon database (`neondb`). That
+  and Vercel's preview builds used the same Neon database (`neondb`). That
   is how `20261215000000_add_quality_report` got applied: the preview log
   reports "No pending migrations". The change only adds a nullable column,
-  so code on `master` still works, but any future migration on any branch
-  will hit that database as soon as its preview builds. Consider a separate
-  preview database, or moving `migrate deploy` out of `build`.
+  so code on `master` still works. Once deploys resume, any migration on any
+  branch would hit that database as soon as its preview builds. Use a
+  separate preview database, or move `migrate deploy` out of `build`.
 - **Slow installs:** a Vercel build takes about 13 minutes, nearly all of
   it `npm install`. The Next.js build itself takes about a minute.
   `puppeteer` (downloads Chromium) and `playwright` are the heaviest
   dependencies; only `/api/screenshots/generate` uses Puppeteer.
-- **Not run:** a real end-to-end generation (no API key or database in the
-  dev environment).
+- **Not run:** a real end-to-end generation or sign-in. The local setup below
+  is the first place to try them.
+- **Merging** is the owner's call; the PR stays open until then.
 
-## Local setup notes
-- Start from this branch, not `master`, until PR #48 merges.
-- If `npm ci` drops its connection (`ECONNRESET`), skip Puppeteer's
-  Chromium download (`PUPPETEER_SKIP_DOWNLOAD=true`) and retry with
-  `--fetch-retries=5`.
-- Node 20.9 or newer is required (Next 16).
+## Local development
+1. **Code:** work from `claude/nifty-euler-26k160` until PR #48 merges, then
+   from `master`.
+2. **Install:** run `npm ci`. Node 20.9 or newer is required (Next 16).
+   On a slow or filtered network (`ECONNRESET`):
+   - Skip Puppeteer's Chromium download: `PUPPETEER_SKIP_DOWNLOAD=true`. It
+     is only needed for `/api/screenshots/generate`.
+   - Make npm more patient:
+     `npm config set maxsockets 4`, `fetch-timeout 600000`, `fetch-retries 5`.
+   - Then retry. Downloads already done stay in npm's cache.
+3. **Database:** create a Neon branch (e.g. `dev`) instead of using the live
+   `neondb`. Use its pooled connection string for `DATABASE_URL` and its
+   direct one for `DATABASE_DIRECT_URL`.
+4. **`.env`:** copy it from `.env.example`.
+   - Set `NEXTAUTH_URL=http://localhost:3000`.
+   - Set `NEXTAUTH_SECRET` and `ENCRYPTION_KEY` to random 32-byte hex:
+     `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+   - Fill in `ANTHROPIC_API_KEY`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+   - **Blank out every placeholder you don't fill in.** A placeholder
+     `GITHUB_CLIENT_ID` makes a GitHub button appear that always fails.
+5. **Google:** add `http://localhost:3000/api/auth/callback/google` to the
+   OAuth client's authorized redirect URIs.
+6. **Run:** `npx prisma generate`, then `npx prisma migrate deploy`, then
+   `npm run dev`.
+
+## Next: frontend redesign (owner, locally)
+The owner is redesigning the frontend on a local branch, `redesign/frontend`,
+made from `claude/nifty-euler-26k160`. If PR #48 merges first, rebase it onto
+`master`.
+
+- **Stack:**
+  - Next.js 16 App Router (Turbopack), React 19
+  - Tailwind v4 via `@tailwindcss/postcss`, tokens in `src/app/globals.css`
+  - shadcn/ui `new-york` (`components.json`, primitives in `src/components/ui/`,
+    built on Radix)
+  - lucide icons, Inter via `next/font` (`src/app/layout.tsx`), `next-themes`
+  - `src/components/cosmic-background.tsx` for the current backdrop
+- **Pages** (`src/app/`): `/`, `/login`, `/dashboard/*`, `/generate`,
+  `/generate/progress/[jobId]`, `/generate/result/[jobId]` (the workspace,
+  `src/components/ai-workspace.tsx`), `/create`, `/recommend`,
+  `/marketplace/*`, `/pricing`, `/settings/*`, `/share/*`, `/trending`,
+  `/projects`, `/partners`, `/portal`.
+- **Behavior to keep:**
+  - **Login:** show only the providers `getProviders()` returns, and send
+    users back with `safeCallbackUrl` (`src/lib/auth/oauth.ts`).
+  - **Settings:** keep the Anthropic API key form and its API,
+    `/api/user/anthropic-key`.
+  - **Workspace:** keep the Quality tab
+    (`src/components/quality-report-panel.tsx`). Show measured checks only;
+    no invented scores or grades.
+  - **Build:** any page using `useSearchParams` needs a `<Suspense>`
+    boundary, or `next build` fails.
+- **Rule:** change how pages look and are arranged, not API routes or
+  `src/lib`. Put behavior changes in their own commits.
+- **Could add:** the missing `/privacy`, `/terms`, `/docs` and `/contact`
+  pages (backlog item 7). Every page links to them.
 
 ## Backlog (found in the audit, not started)
 
