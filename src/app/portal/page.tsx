@@ -133,10 +133,10 @@ export default async function CustomerPortal() {
                       className="group relative bg-white/[0.02] border border-white/10 rounded-2xl overflow-hidden hover:bg-white/[0.05] hover:border-white/20 transition-all"
                     >
                       {/* App preview */}
-                      {app.logoUrl || app.screenshotUrls?.[0] ? (
+                      {app.logoUrl ? (
                         <div className="h-48 bg-gradient-to-br from-violet-500/10 to-purple-500/10 overflow-hidden">
                           <img
-                            src={app.logoUrl || app.screenshotUrls?.[0]}
+                            src={app.logoUrl}
                             alt={app.name}
                             className="w-full h-full object-cover"
                           />
@@ -306,8 +306,8 @@ export default async function CustomerPortal() {
                           <h3 className="font-semibold text-gray-300">{app.name}</h3>
                           <p className="text-sm text-gray-500">
                             Cancelled on{' '}
-                            {subscription.endedAt
-                              ? new Date(subscription.endedAt).toLocaleDateString()
+                            {subscription.cancelledAt
+                              ? new Date(subscription.cancelledAt).toLocaleDateString()
                               : 'Unknown'}
                           </p>
                         </div>

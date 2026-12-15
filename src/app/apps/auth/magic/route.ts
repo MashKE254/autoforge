@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     // Redirect to portal (in production, session would be set via cookie)
     // For now, redirect with a temporary auth token that the portal can verify
     return NextResponse.redirect(
-      new URL(`/portal?magic_auth=success&email=${encodeURIComponent(user.email)}`, request.url)
+      new URL(`/portal?magic_auth=success&email=${encodeURIComponent(user.email ?? "")}`, request.url)
     );
 
   } catch (error) {

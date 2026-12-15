@@ -13,9 +13,8 @@
  * - Email notifications
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { streamMessage, finishStream } from '../ai/claude';
 
-import { prisma } from '../prisma';
 import { GeneratedFile, GenerationResult, StreamCallbacks } from './bolt-generator';
 
 // ============================================================================
@@ -337,43 +336,28 @@ Start generating files now:`;
 // ============================================================================
 
 export class SaaSGenerator {
-  private client: Anthropic;
-  
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
   
   /**
    * Generate a complete SaaS application
    */
   async generate(
     prompt: string,
-    jobId?: string,
     callbacks?: StreamCallbacks
   ): Promise<GenerationResult> {
     console.log('🏢 SaaS generation starting...');
     console.log(`   Prompt: "${prompt.slice(0, 100)}..."`);
     
     try {
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'RUNNING',
-            generationStartedAt: new Date(),
-          }
-        });
-      }
       
       callbacks?.onProgress?.('🏢 Generating complete SaaS application...');
       
       // Use streaming to handle large responses
       let responseText = '';
       
-      const stream = this.client.messages.stream({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 64000, // Large output for full SaaS
-        temperature: 0.7,
+      const stream = streamMessage({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 128000,
         system: SAAS_SYSTEM_PROMPT,
         messages: [{
           role: 'user',
@@ -397,6 +381,9 @@ export class SaaSGenerator {
           }
         }
       }
+
+      // Throws ClaudeRefusalError if the model declined
+      await finishStream(stream);
       
       callbacks?.onProgress?.('📦 Parsing generated files...');
       
@@ -413,46 +400,6 @@ export class SaaSGenerator {
         callbacks?.onFileComplete?.(f.path, f.content);
       });
       
-      if (jobId) {
-        callbacks?.onProgress?.('💾 Saving to database...');
-        
-        // Save files to database
-        await prisma.$transaction(
-          files.map((file: GeneratedFile) =>
-            prisma.generatedFile.upsert({
-              where: {
-                generationJobId_path: {
-                  generationJobId: jobId,
-                  path: file.path,
-                },
-              },
-              update: {
-                content: file.content,
-                language: file.language,
-                size: file.content.length,
-              },
-              create: {
-                generationJobId: jobId,
-                path: file.path,
-                content: file.content,
-                language: file.language,
-                size: file.content.length,
-              },
-            })
-          )
-        );
-        
-        // Update job status
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'COMPLETED',
-            generationCompletedAt: new Date(),
-            totalModules: files.length,
-            completedModules: files.length,
-          }
-        });
-      }
       
       callbacks?.onProgress?.('✅ SaaS application generated successfully!');
       
@@ -467,15 +414,6 @@ export class SaaSGenerator {
       
       callbacks?.onError?.(errorMessage);
       
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'FAILED',
-            errorLog: errorMessage,
-          }
-        });
-      }
       
       return {
         success: false,

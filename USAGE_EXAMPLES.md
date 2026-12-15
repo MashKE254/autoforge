@@ -1,3 +1,5 @@
+> **Historical note.** This document predates the generation rewrite. Its quality scores (test coverage, WCAG, Lighthouse, grades) were never measured and have been removed from the product. See [HOW_IT_WORKS_NOW.md](./HOW_IT_WORKS_NOW.md) for the current flow.
+
 # AutoForge Revolutionary Features - Usage Guide
 
 ## Quick Start

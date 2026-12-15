@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { WebContainerProcess, FileSystemTree, DirectoryNode } from '@webcontainer/api';
-import { getPrebuiltContainer, smartInstall, needsInstall } from '../lib/webcontainer-prebuilt';
+import { webContainerManager } from '../lib/webcontainer-manager';
 import { Loader2, ExternalLink, Clock, Eye, AlertCircle, Rocket } from 'lucide-react';
 import { Button } from './ui/button';
 import PublishToManagedModal from './PublishToManagedModal';
@@ -80,75 +80,45 @@ export default function SharedPreview({
         addTerminalOutput(`📦 Loading ${files.length} files...`);
         addTerminalOutput('');
 
-        // Step 1: Boot WebContainer (from pre-built snapshot)
+        // Step 1: Boot WebContainer (one per page)
         setLoadingStep('Booting WebContainer...');
-        addTerminalOutput('⚡ Initializing WebContainer from snapshot...');
-        addTerminalOutput('💡 Using pre-built base (6-12x faster)');
+        addTerminalOutput('⚡ Initializing WebContainer...');
 
-        const container = await getPrebuiltContainer();
+        const container = await webContainerManager.boot();
         if (!mounted) return;
 
-        addTerminalOutput('✅ WebContainer ready (with base dependencies)');
+        addTerminalOutput('✅ WebContainer ready');
 
         // Step 2: Mount files
         setLoadingStep('Mounting files...');
         addTerminalOutput('📁 Mounting file system...');
-        
+
         const tree = buildFileSystemTree();
         await container.mount(tree);
-        
+
         addTerminalOutput(`✅ Mounted ${files.length} files`);
         addTerminalOutput('');
 
-        // Step 3: Install additional dependencies (smart install)
-        setLoadingStep('Installing additional dependencies...');
+        // Step 3: Install dependencies
+        if (files.some(f => f.path === 'package.json')) {
+          setLoadingStep('Installing dependencies...');
+          addTerminalOutput('📦 Installing npm packages...');
 
-        // Get package.json to check what needs installing
-        const packageJsonFile = files.find(f => f.path === 'package.json');
+          const installProcess = await container.spawn('npm', ['install']);
+          installProcess.output.pipeTo(
+            new WritableStream({
+              write(data) {
+                if (mounted) {
+                  addTerminalOutput(data);
+                }
+              },
+            })
+          );
 
-        if (packageJsonFile) {
-          const needsAdditionalInstall = needsInstall(packageJsonFile.content);
-
-          if (needsAdditionalInstall) {
-            addTerminalOutput('📦 Installing additional npm packages...');
-            addTerminalOutput('⏳ Only new dependencies (much faster!)');
-
-            try {
-              const packageJson = JSON.parse(packageJsonFile.content);
-              await smartInstall(
-                container,
-                packageJson.dependencies || {},
-                packageJson.devDependencies || {}
-              );
-              addTerminalOutput('✅ Additional dependencies installed');
-            } catch (err) {
-              console.error('Smart install error:', err);
-              // Fallback to regular npm install
-              addTerminalOutput('⚠️ Falling back to full npm install...');
-              const installProcess = await container.spawn('npm', ['install']);
-
-              installProcess.output.pipeTo(
-                new WritableStream({
-                  write(data) {
-                    if (mounted) {
-                      addTerminalOutput(data);
-                    }
-                  },
-                })
-              );
-
-              const installExitCode = await installProcess.exit;
-
-              if (installExitCode !== 0) {
-                throw new Error('npm install failed');
-              }
-
-              addTerminalOutput('✅ Dependencies installed');
-            }
-          } else {
-            addTerminalOutput('✅ All dependencies already in base snapshot - skipping install!');
-            addTerminalOutput('⚡ Saved 30-60 seconds!');
+          if ((await installProcess.exit) !== 0) {
+            throw new Error('npm install failed');
           }
+          addTerminalOutput('✅ Dependencies installed');
         } else {
           addTerminalOutput('⚠️ No package.json found - skipping install');
         }

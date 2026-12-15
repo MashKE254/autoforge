@@ -12,6 +12,7 @@
  * NO JARGON. Just: "Get Access Now"
  */
 
+import type { PricingModel } from '@prisma/client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Check, Zap, Mail, X } from 'lucide-react';
@@ -21,7 +22,7 @@ interface PurchaseButtonProps {
   appId: string;
   appName: string;
   price: number;
-  pricingModel: 'FREE' | 'SUBSCRIPTION' | 'ONE_TIME';
+  pricingModel: PricingModel;
   isAuthenticated: boolean;
   size?: 'default' | 'lg';
 }

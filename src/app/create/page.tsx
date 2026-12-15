@@ -267,7 +267,7 @@ export default function CreateWizard() {
       const mode = purpose.id === 'personal'
         ? 'PERSONAL'
         : purpose.id === 'team'
-        ? 'TEAM'
+        ? 'SAAS'
         : 'PREVIEW'; // For sell, start with preview
 
       // Call generation API
@@ -290,13 +290,8 @@ export default function CreateWizard() {
       const data = await response.json();
       setJobId(data.jobId);
 
-      setGenerationProgress(100);
-      setCurrentStep('Your app is ready!');
-
-      // Move to ready step
-      setTimeout(() => {
-        setStep('ready');
-      }, 1000);
+      // Generation runs in the background; follow it on the progress page.
+      router.push(`/generate/progress/${data.jobId}`);
 
     } catch (err) {
       console.error('Generation error:', err);
@@ -321,7 +316,7 @@ export default function CreateWizard() {
 
   const viewApp = () => {
     if (jobId) {
-      router.push(`/workspace/${jobId}`);
+      router.push(`/generate/progress/${jobId}`);
     }
   };
 

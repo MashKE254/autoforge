@@ -14,8 +14,8 @@
  * with AutoForge's managed infrastructure.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
-import { prisma } from '../prisma';
+import { generateText } from '../ai/claude';
+import { syntaxValidator } from './validators/syntax-validator';
 import { PRODUCTION_PATTERNS } from './production-patterns';
 import {
   AI_ASSISTANT_PATTERNS,
@@ -1724,100 +1724,62 @@ body {
 // MAIN GENERATOR CLASS
 // ============================================================================
 
-export class BoltGenerator {
-  private client: Anthropic;
+export interface BoltGenerateOptions {
+  /** Production-grade app for one user: Supabase, no Clerk auth. */
+  singleUser?: boolean;
+  /** Free preview: mock data, no integrations. */
+  preview?: boolean;
+}
 
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
-  
+export class BoltGenerator {
   /**
-   * Generate a complete application from a user prompt
+   * Generate a complete application from a user prompt in one Claude pass,
+   * then validate, sanitize and inject integrations.
    *
-   * @param singleUser - If true, generates production-grade code WITHOUT Clerk auth (for single-user apps)
+   * Returns files only: saving them and updating the job is the caller's job.
    */
   async generate(
     prompt: string,
-    jobId?: string,
     callbacks?: StreamCallbacks,
-    singleUser: boolean = false,
-    preview: boolean = false
+    options: BoltGenerateOptions = {}
   ): Promise<GenerationResult> {
-    console.log('🚀 AutoForge 2.0 Generation starting...');
-    console.log(`   Prompt: "${prompt.slice(0, 100)}..."`);
+    const { singleUser = false, preview = false } = options;
 
-    if (preview) {
-      console.log(`   Mode: PREVIEW (free, mock data, no integrations)`);
-    } else {
-      console.log(`   Stack: ${singleUser ? 'Supabase (single-user)' : 'Clerk + Supabase + Stripe'}`);
-    }
+    console.log('🚀 Bolt generation starting...');
+    console.log(`   Prompt: "${prompt.slice(0, 100)}..."`);
+    console.log(
+      preview
+        ? '   Mode: PREVIEW (mock data, no integrations)'
+        : `   Stack: ${singleUser ? 'Supabase (single-user)' : 'Clerk + Supabase + Stripe'}`
+    );
 
     try {
-      // CRITICAL: Verify job still exists (race condition protection)
-      if (jobId) {
-        const jobExists = await prisma.generationJob.findUnique({
-          where: { id: jobId },
-          select: { id: true, status: true }
-        });
-
-        if (!jobExists) {
-          console.log(`⚠️  Job ${jobId} was deleted (likely duplicate) - aborting generation`);
-          throw new Error('Job was deleted due to duplicate detection');
-        }
-
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'RUNNING',
-            generationStartedAt: new Date()
-          }
-        });
-      }
-
       callbacks?.onProgress?.('Starting AI generation with managed stack...');
 
-      // Build system prompt based on mode
       const systemPrompt = singleUser
         ? MANAGED_STACK_SYSTEM_PROMPT.replace(/## AUTHENTICATION WITH CLERK[\s\S]*?(?=##|$)/g, '## AUTHENTICATION\n\nNO AUTHENTICATION - This is a single-user application. Do not generate any auth pages or Clerk integration.\n\n') + '\n\n' + PRODUCTION_PATTERNS
         : MANAGED_STACK_SYSTEM_PROMPT + '\n\n' + PRODUCTION_PATTERNS;
 
-      // Use streaming for better timeout handling
-      const stream = await this.client.messages.stream({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 64000, // CRITICAL: High limit for complete multi-page applications (30-50+ files)
-        temperature: 0.7,
+      const response = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 128000,
         system: systemPrompt,
-        messages: [{
-          role: 'user',
-          content: buildUserPrompt(prompt, singleUser, preview)
-        }]
+        prompt: buildUserPrompt(prompt, singleUser, preview),
       });
-      
-      let responseText = '';
-      let stopReason = '';
 
-      for await (const event of stream) {
-        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-          responseText += event.delta.text;
-        }
-        if (event.type === 'message_stop') {
-          // @ts-ignore - stopReason exists on final message
-          stopReason = event.message?.stop_reason || 'unknown';
-        }
-      }
-
-      // Check if generation was cut off due to token limit
-      if (stopReason === 'max_tokens') {
-        console.warn('⚠️  WARNING: Generation hit max_tokens limit! Output may be incomplete.');
-        console.warn('⚠️  Consider increasing max_tokens or breaking prompt into smaller parts.');
+      if (response.truncated) {
+        console.warn('⚠️  Generation hit the max_tokens limit; output may be incomplete.');
         callbacks?.onProgress?.('⚠️ Generation may be incomplete (hit token limit)');
       }
 
       callbacks?.onProgress?.('Parsing generated files...');
+      let files = parseFilesFromResponse(response.text);
+      console.log(`   Parsed ${files.length} files from response (stop_reason: ${response.stopReason})`);
 
-      let files = parseFilesFromResponse(responseText);
-
-      console.log(`   Parsed ${files.length} files from response (stop_reason: ${stopReason})`);
+      if (files.length === 0) {
+        throw new Error('The model returned no files');
+      }
 
       // LAYER 2: VALIDATION & AUTO-FIX
       callbacks?.onProgress?.('🔍 Validating generated code...');
@@ -1834,16 +1796,6 @@ export class BoltGenerator {
         });
 
         callbacks?.onError?.(`Code validation failed: ${criticalErrors.length} syntax/import errors detected`);
-
-        if (jobId) {
-          await prisma.generationJob.update({
-            where: { id: jobId },
-            data: {
-              status: 'FAILED',
-              errorLog: `Validation failed:\n${criticalErrors.map(e => `${e.file}:${e.line} - ${e.message}`).join('\n')}`,
-            },
-          });
-        }
 
         throw new Error(`Validation failed: Generated code has ${criticalErrors.length} critical errors. ${criticalErrors[0]?.file}: ${criticalErrors[0]?.message}`);
       }
@@ -1891,19 +1843,12 @@ export class BoltGenerator {
 
           callbacks?.onError?.(`Post-processing broke the code: ${syntaxErrors.length} syntax errors`);
 
-          if (jobId) {
-            await prisma.generationJob.update({
-              where: { id: jobId },
-              data: {
-                status: 'FAILED',
-                errorLog: `Post-processing validation failed:\n${syntaxErrors.map(e => `${e.file}:${e.line} - ${e.message}`).join('\n')}`,
-              },
-            });
-          }
-
           throw new Error(`Post-processing introduced syntax errors. ${syntaxErrors[0]?.file}: ${syntaxErrors[0]?.message}`);
         }
       }
+
+      // Deduplicate by path (last write wins, so integration overrides stick)
+      files = Array.from(new Map(files.map((f) => [f.path, f])).values());
 
       console.log('   Generated files:');
       files.forEach((f: GeneratedFile) => {
@@ -1911,71 +1856,20 @@ export class BoltGenerator {
         callbacks?.onFileComplete?.(f.path, f.content);
       });
 
-      // Save files to database if jobId provided
-      if (jobId) {
-        callbacks?.onProgress?.('Saving to database...');
-
-        // Deduplicate files by path (keep last occurrence to allow integration overrides)
-        const uniqueFiles = Array.from(
-          files.reduce((map, file) => {
-            map.set(file.path, file);
-            return map;
-          }, new Map<string, GeneratedFile>()).values()
-        );
-
-        console.log(`   💾 Saving ${uniqueFiles.length} unique files to database (deduplicated from ${files.length})...`);
-
-        await prisma.$transaction([
-          prisma.generatedFile.deleteMany({ where: { generationJobId: jobId } }),
-          prisma.generatedFile.createMany({
-            data: uniqueFiles.map((f: GeneratedFile) => ({
-              generationJobId: jobId,
-              path: f.path,
-              content: f.content,
-              language: f.language,
-            })),
-          }),
-          prisma.generationJob.update({
-            where: { id: jobId },
-            data: { 
-              status: 'COMPLETED',
-              generationCompletedAt: new Date(),
-            },
-          }),
-        ]);
-      }
-      
       callbacks?.onProgress?.('Generation complete!');
-      
+
       return {
         success: true,
         files,
-        tokensUsed: (await stream.finalMessage()).usage?.input_tokens,
+        tokensUsed: response.usage.inputTokens + response.usage.outputTokens,
       };
-      
     } catch (error) {
       console.error('Generation failed:', error);
-      
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       callbacks?.onError?.(errorMessage);
-      
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: { 
-            status: 'FAILED',
-          },
-        });
-      }
-      
-      return {
-        success: false,
-        files: [],
-        error: errorMessage,
-      };
+      return { success: false, files: [], error: errorMessage };
     }
   }
 }
 
-// Export singleton instance
 export const boltGenerator = new BoltGenerator();

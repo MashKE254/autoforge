@@ -87,7 +87,7 @@ export default function SharePage() {
         router.push(`/dashboard?job=${data.remix.newJobId}`);
       } else if (data.requiresAuth) {
         // Show sign-up modal or redirect to login
-        router.push(`/login?callbackUrl=/share/${shareId}&action=remix`);
+        router.push(`/login?callbackUrl=${encodeURIComponent(`/share/${shareId}?action=remix`)}`);
       }
     } catch (error) {
       console.error('Remix error:', error);

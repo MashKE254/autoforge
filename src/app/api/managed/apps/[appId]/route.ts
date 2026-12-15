@@ -22,7 +22,7 @@ import { getUserUsageSummary } from '@/middleware/usage-tracking';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { appId: string } }
+  { params }: { params: Promise<{ appId: string }> }
 ) {
   try {
     // 1. Authenticate
@@ -47,7 +47,7 @@ export async function GET(
     }
 
     // 3. Get app details
-    const appId = params.appId;
+    const { appId } = await params;
     const details = await getManagedAppDetails(appId);
 
     if (!details) {
@@ -119,7 +119,7 @@ export async function GET(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { appId: string } }
+  { params }: { params: Promise<{ appId: string }> }
 ) {
   try {
     // 1. Authenticate
@@ -144,7 +144,7 @@ export async function DELETE(
     }
 
     // 3. Get app
-    const appId = params.appId;
+    const { appId } = await params;
     const app = await prisma.managedApp.findUnique({
       where: { id: appId },
     });
@@ -195,7 +195,7 @@ export async function DELETE(
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { appId: string } }
+  { params }: { params: Promise<{ appId: string }> }
 ) {
   try {
     // 1. Authenticate
@@ -220,7 +220,7 @@ export async function PATCH(
     }
 
     // 3. Get app
-    const appId = params.appId;
+    const { appId } = await params;
     const app = await prisma.managedApp.findUnique({
       where: { id: appId },
     });

@@ -11,7 +11,7 @@
  * - Lighthouse score improvements
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 import { GeneratedFile } from '../bolt-generator';
 
 export interface PerformanceOptimization {
@@ -27,8 +27,6 @@ export interface PerformanceOptimization {
 export interface PerformanceReport {
   optimizations: PerformanceOptimization[];
   optimizedFiles: GeneratedFile[];
-  estimatedLighthouseScore: number;
-  estimatedBundleReduction: string;
   summary: string;
 }
 
@@ -75,14 +73,6 @@ Analyze and optimize the code for:
 Output optimized code with improvements marked.`;
 
 export class PerformanceAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY required');
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   async optimize(files: GeneratedFile[]): Promise<PerformanceReport> {
     const optimizations: PerformanceOptimization[] = [];
     const optimizedFiles: GeneratedFile[] = [];
@@ -105,15 +95,10 @@ export class PerformanceAgent {
     // Add performance monitoring
     optimizedFiles.push(this.generateWebVitalsMonitoring());
 
-    const highImpact = optimizations.filter(o => o.impact === 'high').length;
-    const estimatedLighthouseScore = Math.min(100, 70 + (highImpact * 5));
-
     return {
       optimizations,
       optimizedFiles,
-      estimatedLighthouseScore,
-      estimatedBundleReduction: `${optimizations.length * 5}KB`,
-      summary: `Performance optimizations: ${optimizations.length} improvements, estimated Lighthouse score: ${estimatedLighthouseScore}`,
+      summary: `Performance: ${optimizations.length} suggested optimizations applied (not measured)`,
     };
   }
 
@@ -122,9 +107,10 @@ export class PerformanceAgent {
     optimizedFile: GeneratedFile;
   } | null> {
     try {
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8192,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
         messages: [
           {
             role: 'user',
@@ -133,7 +119,7 @@ export class PerformanceAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return null;
 
       let optimized = response.text;

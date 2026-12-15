@@ -18,7 +18,7 @@
  * - AutoForge: 100% end-to-end type safety
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 import { GeneratedFile } from '../bolt-generator';
 
 // ============================================================================
@@ -32,7 +32,6 @@ export interface TypeSafetyResult {
   prismaTypes: GeneratedFile[];
   configFiles: GeneratedFile[];
   summary: string;
-  typeSafetyScore: number; // 0-100
 }
 
 export interface DatabaseSchema {
@@ -510,16 +509,6 @@ export type CreateUser = z.infer<typeof CreateUserSchema>;
 // ============================================================================
 
 export class TypeSafetyAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      throw new Error('ANTHROPIC_API_KEY environment variable is required for TypeSafetyAgent');
-    }
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   /**
    * Convert all API routes to tRPC and generate Zod schemas
    */
@@ -575,14 +564,10 @@ export class TypeSafetyAgent {
     const nonApiFiles = files.filter(f => !apiRoutes.some(ar => ar.path === f.path));
     enhancedFiles.push(...nonApiFiles);
 
-    const typeSafetyScore = this.calculateTypeSafetyScore(files, tRPCRouters.length, zodSchemas.length);
-
     const summary = `Type Safety Enhancement Complete:
-- Type Safety Score: ${typeSafetyScore}/100
 - tRPC Routers Generated: ${tRPCRouters.length}
 - Zod Schemas Generated: ${zodSchemas.length}
-- Prisma Types Generated: ${prismaTypes.length}
-- End-to-end type safety: ${typeSafetyScore >= 95 ? '✓' : '✗'}`;
+- Prisma Types Generated: ${prismaTypes.length}`;
 
     callbacks?.onProgress?.('✅ Type safety enhancement complete!');
 
@@ -593,7 +578,6 @@ export class TypeSafetyAgent {
       prismaTypes,
       configFiles,
       summary,
-      typeSafetyScore,
     };
   }
 
@@ -602,9 +586,10 @@ export class TypeSafetyAgent {
    */
   private async convertToTRPC(apiRoute: GeneratedFile): Promise<GeneratedFile | null> {
     try {
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8192,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
         messages: [
           {
             role: 'user',
@@ -613,7 +598,7 @@ export class TypeSafetyAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return null;
 
       let routerContent = response.text;
@@ -643,9 +628,10 @@ export class TypeSafetyAgent {
    */
   private async generateZodSchemas(prismaSchema: GeneratedFile): Promise<GeneratedFile | null> {
     try {
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8192,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
         messages: [
           {
             role: 'user',
@@ -654,7 +640,7 @@ export class TypeSafetyAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return null;
 
       let zodContent = response.text;
@@ -920,29 +906,6 @@ export { handler as GET, handler as POST };
     ];
   }
 
-  /**
-   * Calculate type safety score
-   */
-  private calculateTypeSafetyScore(
-    files: GeneratedFile[],
-    tRPCRouters: number,
-    zodSchemas: number
-  ): number {
-    let score = 70; // Base score
-
-    // Add points for tRPC routers
-    const apiRoutes = files.filter(f => f.path.includes('/api/')).length;
-    if (apiRoutes > 0 && tRPCRouters > 0) {
-      score += Math.min(20, (tRPCRouters / apiRoutes) * 20);
-    }
-
-    // Add points for Zod schemas
-    if (zodSchemas > 0) {
-      score += 10;
-    }
-
-    return Math.round(score);
-  }
 }
 
 // Export singleton

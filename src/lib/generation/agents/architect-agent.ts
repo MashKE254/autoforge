@@ -12,7 +12,7 @@
  * - Deployment architecture
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 
 export interface ArchitectureDesign {
   projectStructure: {
@@ -62,19 +62,12 @@ export interface ArchitectureDesign {
 }
 
 export class ArchitectAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY required');
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   async design(prompt: string): Promise<ArchitectureDesign> {
-    const message = await this.anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 8192,
-      messages: [
+    const message = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
+        messages: [
         {
           role: 'user',
           content: `You are a senior software architect. Design a comprehensive application architecture for:
@@ -102,7 +95,7 @@ Output as JSON matching this structure:
       ],
     });
 
-    const response = message.content[0];
+    const response = { type: 'text' as const, text: message.text };
     if (response.type !== 'text') throw new Error('Invalid response');
 
     const jsonMatch = response.text.match(/```json\n([\s\S]+?)\n```/) || response.text.match(/\{[\s\S]+\}/);

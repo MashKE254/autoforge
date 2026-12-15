@@ -2,16 +2,11 @@
  * Uptime Monitoring Cron Job
  * File: src/app/api/cron/monitor/route.ts
  *
- * This runs every minute to check all deployed apps for uptime.
+ * Checks all deployed apps for uptime. Scheduled in vercel.json.
  *
- * Setup with Vercel Cron:
- * vercel.json:
- * {
- *   "crons": [{
- *     "path": "/api/cron/monitor",
- *     "schedule": "* * * * *"
- *   }]
- * }
+ * The schedule is daily because Vercel's Hobby plan rejects any cron that
+ * runs more than once a day, and that rejection fails the whole deploy.
+ * On the Pro plan, set it back to "* * * * *" for per-minute checks.
  */
 
 import { NextRequest, NextResponse } from 'next/server';

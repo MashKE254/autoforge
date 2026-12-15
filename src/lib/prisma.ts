@@ -8,11 +8,8 @@ const globalForPrisma = globalThis as unknown as {
 const createPrismaClient = () => {
   return new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
-    datasources: {
-      db: {
-        url: process.env.DATABASE_URL,
-      },
-    },
+    // The URL comes from schema.prisma (env("DATABASE_URL")) and is read on
+    // first query, so importing this module works without it (e.g. at build).
     // CRITICAL: Aggressive connection pool settings for dev mode
     // Prevents connection exhaustion during hot reloads
     __internal: {

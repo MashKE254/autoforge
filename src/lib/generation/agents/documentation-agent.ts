@@ -10,7 +10,6 @@
  * - Contributing guidelines
  */
 
-import Anthropic from '@anthropic-ai/sdk';
 import { GeneratedFile } from '../bolt-generator';
 import { ArchitectureDesign } from './architect-agent';
 
@@ -20,14 +19,6 @@ export interface DocumentationResult {
 }
 
 export class DocumentationAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY required');
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   async generate(
     files: GeneratedFile[],
     architecture?: ArchitectureDesign

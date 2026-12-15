@@ -11,7 +11,7 @@
  * - Type safety
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 import { GeneratedFile } from '../bolt-generator';
 
 export interface CodeReviewIssue {
@@ -25,8 +25,6 @@ export interface CodeReviewIssue {
 
 export interface CodeReviewReport {
   issues: CodeReviewIssue[];
-  score: number; // 0-100
-  grade: 'A' | 'B' | 'C' | 'D' | 'F';
   reviewedFiles: GeneratedFile[];
   summary: string;
 }
@@ -79,14 +77,6 @@ Output JSON:
 }`;
 
 export class CodeReviewAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY required');
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   async review(files: GeneratedFile[]): Promise<CodeReviewReport> {
     const issues: CodeReviewIssue[] = [];
     const reviewedFiles: GeneratedFile[] = [];
@@ -102,29 +92,19 @@ export class CodeReviewAgent {
     const critical = issues.filter(i => i.severity === 'critical').length;
     const major = issues.filter(i => i.severity === 'major').length;
 
-    const score = Math.max(0, 100 - (blockers * 25 + critical * 15 + major * 5));
-
-    let grade: 'A' | 'B' | 'C' | 'D' | 'F';
-    if (score >= 90) grade = 'A';
-    else if (score >= 80) grade = 'B';
-    else if (score >= 70) grade = 'C';
-    else if (score >= 60) grade = 'D';
-    else grade = 'F';
-
     return {
       issues,
-      score,
-      grade,
       reviewedFiles: files,
-      summary: `Code Review: ${grade} (${score}/100) - ${issues.length} issues found`,
+      summary: `Code review: ${issues.length} issues found (${blockers} blocker, ${critical} critical, ${major} major)`,
     };
   }
 
   private async reviewFile(file: GeneratedFile): Promise<CodeReviewIssue[]> {
     try {
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 4096,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'low',
+        maxTokens: 16000,
         messages: [
           {
             role: 'user',
@@ -133,7 +113,7 @@ export class CodeReviewAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return [];
 
       const jsonMatch = response.text.match(/```json\n([\s\S]+?)\n```/) || response.text.match(/\{[\s\S]+\}/);

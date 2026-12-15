@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { SupabaseProvisioner } from './providers/supabase';
 import { ClerkProvisioner } from './providers/clerk';
 import { VercelProvisioner } from './providers/vercel';
+import { lazySingleton } from '@/lib/lazy-singleton';
 
 export class CleanupService {
   private supabase = new SupabaseProvisioner();
@@ -83,4 +84,4 @@ export class CleanupService {
   }
 }
 
-export const cleanupService = new CleanupService();
+export const cleanupService = lazySingleton(() => new CleanupService());

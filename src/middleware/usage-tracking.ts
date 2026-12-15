@@ -131,7 +131,7 @@ async function updateMonthlyCosts(
   if (!user?.subscription) return;
 
   const limits = await prisma.planLimits.findUnique({
-    where: { plan: user.subscription.tier },
+    where: { plan: user.subscription.plan },
   });
 
   if (!limits) return;
@@ -222,7 +222,7 @@ export async function checkUsageLimit(
   }
 
   const limits = await prisma.planLimits.findUnique({
-    where: { plan: user.subscription.tier },
+    where: { plan: user.subscription.plan },
   });
 
   if (!limits) {
@@ -289,7 +289,7 @@ export async function getUserUsageSummary(userId: string) {
 
   // Get plan limits
   const limits = await prisma.planLimits.findUnique({
-    where: { plan: user.subscription.tier },
+    where: { plan: user.subscription.plan },
   });
 
   if (!limits) {
@@ -297,7 +297,7 @@ export async function getUserUsageSummary(userId: string) {
   }
 
   return {
-    plan: user.subscription.tier,
+    plan: user.subscription.plan,
     usage: {
       aiOps: usage?.totalAiOps || 0,
       tokens: usage?.totalTokens || 0,

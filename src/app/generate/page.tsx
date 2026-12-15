@@ -11,14 +11,15 @@
  * - Redirects to /generate/progress/[jobId]
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Sparkles } from 'lucide-react';
 
-export default function GeneratePage() {
+function GeneratePageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const prompt = searchParams.get('prompt');
+  const generatorType = searchParams.get('generator') || undefined;
   const [status, setStatus] = useState<'initiating' | 'error'>('initiating');
   const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +42,7 @@ export default function GeneratePage() {
           body: JSON.stringify({
             prompt,
             mode: 'AUTO', // Let the system decide
+            generatorType,
           }),
         });
 
@@ -65,7 +67,7 @@ export default function GeneratePage() {
     };
 
     startGeneration();
-  }, [prompt, router]);
+  }, [prompt, generatorType, router]);
 
   return (
     <div className="min-h-screen text-white flex items-center justify-center">
@@ -131,5 +133,14 @@ export default function GeneratePage() {
         )}
       </div>
     </div>
+  );
+}
+
+// useSearchParams() needs a Suspense boundary for the page to prerender.
+export default function GeneratePage() {
+  return (
+    <Suspense fallback={null}>
+      <GeneratePageContent />
+    </Suspense>
   );
 }
