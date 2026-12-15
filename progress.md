@@ -27,6 +27,8 @@ Trigger.dev v4, deployed on Vercel (Hobby plan).
   4. `866e9b3` Fail jobs whose dispatch fails; use real fees in the Stripe webhook
   5. `89243b4` Add progress.md handoff log
   6. `e27e764` Remove the unused `inngest` package (Vercel blocked the deploy over it)
+  7. `a6792fa` Record the first successful Vercel deploy in progress.md
+  8. Fix Google/GitHub sign-in and sign-up (see "Sign-in" below)
 
 **Two chats on one branch:** if another chat is still watching PR #48,
 don't push to `claude/nifty-euler-26k160` from a second chat at the same
@@ -81,6 +83,31 @@ off `claude/nifty-euler-26k160` under a new name.
   Quality tab.
 - **Agent order:** the multi-agent edit passes now run in sequence; in
   parallel, the performance pass overwrote the other two passes' edits.
+
+### 4. Sign-in and sign-up (Google and GitHub, NextAuth v4)
+Sign-up is the first sign-in; there is no separate form.
+- **Account creation could fail:** NextAuth passes every field of the
+  provider's token response to Prisma, which rejects fields the `Account`
+  table lacks (e.g. `refresh_token_expires_in`), showing
+  `OAuthCreateAccount`. The adapter now keeps only known columns
+  (`src/lib/auth/oauth.ts`).
+- **Same email, two providers:** signing in with GitHub after signing up
+  with Google (or the reverse) failed with `OAuthAccountNotLinked`. They now
+  share one account, but only for verified addresses: Google's
+  `email_verified` must be true, and GitHub's address comes from its verified
+  list (the stock provider could use an unverified primary address).
+- **Back to where you were:** the login page ignored `?callbackUrl=` and
+  `newUser` sent every new user to `/dashboard`. Both now return to the page
+  that asked for login (same-origin paths only), so `/recommend` keeps its
+  generator choice and the pricing and share pages keep theirs.
+- **Missing keys:** a provider whose client id/secret isn't set is no longer
+  offered, and the login page shows only configured providers.
+- **Provider settings (outside the code):** each provider only returns to
+  callback URLs registered with it: `<site>/api/auth/callback/google` in the
+  Google OAuth client, and one callback per GitHub OAuth app. On Vercel,
+  NextAuth v4 uses the request's host, not `NEXTAUTH_URL`. Previews need
+  their URL registered (Google allows several; GitHub needs a second OAuth
+  app whose keys are set for the Preview environment only).
 
 ### Review follow-ups (Codex, all fixed and resolved)
 - A failed Trigger.dev dispatch now marks the job `FAILED` instead of
@@ -142,14 +169,12 @@ Highest value first:
 9. **Unwired features:** shareable preview links (`/api/preview/create`,
    `/preview/[previewId]`) and `ShareButton` exist but nothing links to
    them.
-10. **Login drops the generator choice:** `/recommend` → login →
-    `/dashboard` loses the `generator` query parameter.
-11. **Marketplace pages show claims no creator made:** generic "What's
+10. **Marketplace pages show claims no creator made:** generic "What's
     included" features and a "30-day money-back guarantee"
     (`src/app/marketplace/[slug]/page.tsx`).
-12. **`npm audit`** reports 188 vulnerable packages.
-13. **Lint:** `npm run lint` (`eslint src`) reports pre-existing errors.
-14. **Old notes:** most root `*.md` files are session notes from earlier
+11. **`npm audit`** reports 188 vulnerable packages.
+12. **Lint:** `npm run lint` (`eslint src`) reports pre-existing errors.
+13. **Old notes:** most root `*.md` files are session notes from earlier
     work, and several are marked historical. Consider moving them to
     `docs/archive/`.
 

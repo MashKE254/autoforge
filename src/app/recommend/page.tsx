@@ -251,10 +251,10 @@ export default function RecommenderPage() {
       generator: rec.generator, // Pass generator type (bolt, saas, workflow, agent, api, orchestrated)
     });
 
-    const url = session
-      ? `/dashboard?${params.toString()}`
-      : `/login?redirect=/dashboard&${params.toString()}`;
-    router.push(url);
+    const destination = `/dashboard?${params.toString()}`;
+    router.push(
+      session ? destination : `/login?callbackUrl=${encodeURIComponent(destination)}`
+    );
   };
   
   // ============================================================================

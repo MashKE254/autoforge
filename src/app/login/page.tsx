@@ -1,49 +1,47 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import { signIn } from "next-auth/react";
+import { Suspense, useEffect, useState } from "react";
+import { getProviders, signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Github, Loader2, AlertCircle, Rocket } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { safeCallbackUrl, signInErrorMessage } from "@/lib/auth/oauth";
+
+type ProviderId = "google" | "github";
 
 function LoginPageContent() {
   const [isLoading, setIsLoading] = useState<string | null>(null);
+  // null while loading; then the providers the server has configured.
+  const [available, setAvailable] = useState<ProviderId[] | null>(null);
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
 
-  const handleLogin = async (provider: "google" | "github") => {
+  useEffect(() => {
+    getProviders()
+      .then((providers) =>
+        setAvailable(Object.keys(providers ?? {}).filter((id): id is ProviderId => id === "google" || id === "github"))
+      )
+      .catch(() => setAvailable([]));
+  }, []);
+
+  const handleLogin = async (provider: ProviderId) => {
     setIsLoading(provider);
     try {
-      await signIn(provider, { callbackUrl: "/dashboard" });
+      // Return to the page that sent the user here (the middleware, pricing
+      // and share pages pass ?callbackUrl=). New and returning users alike.
+      const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"), window.location.origin);
+      await signIn(provider, { callbackUrl });
     } catch (error) {
       console.error("Login error:", error);
       setIsLoading(null);
     }
   };
 
-  const getErrorMessage = (error: string | null) => {
-    switch (error) {
-      case "OAuthSignin":
-        return "Error connecting to the authentication provider. Please try again.";
-      case "OAuthCallback":
-        return "Error processing authentication. Please try again.";
-      case "OAuthCreateAccount":
-        return "Could not create your account. Please try again or contact support.";
-      case "EmailCreateAccount":
-        return "Could not create account with that email.";
-      case "Callback":
-        return "Authentication error. Please try again.";
-      case "OAuthAccountNotLinked":
-        return "This email is already associated with another account. Please sign in using your original method.";
-      case "SessionRequired":
-        return "Please sign in to access this page.";
-      default:
-        return "An error occurred. Please try again.";
-    }
-  };
+  const showGoogle = available === null || available.includes("google");
+  const showGithub = available === null || available.includes("github");
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
@@ -75,12 +73,19 @@ function LoginPageContent() {
                 <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <p className="text-sm font-medium text-red-300 mb-1">Authentication Error</p>
-                  <p className="text-xs text-red-400/80">{getErrorMessage(error)}</p>
+                  <p className="text-xs text-red-400/80">{signInErrorMessage(error)}</p>
                 </div>
               </div>
             )}
 
+            {available !== null && available.length === 0 && (
+              <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-sm text-yellow-200">
+                Sign-in isn&apos;t available right now. Please try again later or contact support.
+              </div>
+            )}
+
             {/* Google OAuth */}
+            {showGoogle && (
             <Button
               variant="outline"
               onClick={() => handleLogin("google")}
@@ -96,8 +101,10 @@ function LoginPageContent() {
               )}
               <span className="font-medium">Continue with Google</span>
             </Button>
+            )}
 
             {/* GitHub OAuth */}
+            {showGithub && (
             <Button
               variant="outline"
               onClick={() => handleLogin("github")}
@@ -111,6 +118,7 @@ function LoginPageContent() {
               )}
               <span className="font-medium">Continue with GitHub</span>
             </Button>
+            )}
 
             {/* Info Box */}
             <div className="mt-6 p-4 bg-gradient-to-br from-cyan-500/10 to-blue-500/10 border border-cyan-500/20 rounded-xl">
@@ -121,7 +129,7 @@ function LoginPageContent() {
                 <div className="flex-1">
                   <p className="text-sm font-medium text-white mb-1">First time here?</p>
                   <p className="text-xs text-gray-300 leading-relaxed">
-                    No separate signup needed! Just click either button above and we&apos;ll automatically create your account when you sign in for the first time.
+                    No separate signup needed. Continue with Google or GitHub and your account is created on your first sign-in. Using the same email with both gives you one account.
                   </p>
                 </div>
               </div>

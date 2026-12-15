@@ -85,7 +85,7 @@ export default function PricingPage() {
   const handleSubscribe = async (planId: string) => {
     if (!session) {
       // Redirect to login with return URL
-      router.push(`/login?callbackUrl=/pricing&plan=${planId}`);
+      router.push(`/login?callbackUrl=${encodeURIComponent(`/pricing?plan=${planId}`)}`);
       return;
     }
 
