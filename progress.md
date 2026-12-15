@@ -26,7 +26,7 @@ Trigger.dev v4, deployed on Vercel (Hobby plan).
   3. `64d8bf9` Run the uptime cron daily so Vercel Hobby can deploy
   4. `866e9b3` Fail jobs whose dispatch fails; use real fees in the Stripe webhook
   5. `89243b4` Add progress.md handoff log
-  6. Remove the unused `inngest` package (Vercel blocked the deploy over it)
+  6. `e27e764` Remove the unused `inngest` package (Vercel blocked the deploy over it)
 
 **Two chats on one branch:** if another chat is still watching PR #48,
 don't push to `claude/nifty-euler-26k160` from a second chat at the same
@@ -89,9 +89,10 @@ off `claude/nifty-euler-26k160` under a new name.
   fee (`calculateNetAmount`).
 
 ## Open: PR #48
-- **Vercel:** the build for `89243b4` passed (log read 2026-12-15); only
-  the `inngest` block stopped the deploy. Waiting on the preview for the
-  commit that removes it.
+- **Vercel:** the preview for `e27e764` deployed successfully on
+  2026-12-15, the first successful Vercel deploy since 2025-11-01. The PR
+  is mergeable with all checks green. Nothing has been clicked through on
+  the preview yet.
 - **Database risk:** the `build` script runs `prisma migrate deploy` first,
   and Vercel's preview builds use the same Neon database (`neondb`). That
   is how `20261215000000_add_quality_report` got applied: the preview log
