@@ -11,8 +11,7 @@
  * - Fast generation (~$0.15-0.25 vs ~$0.65)
  */
 
-import Anthropic from '@anthropic-ai/sdk';
-import { prisma } from '../prisma';
+import { streamMessage, finishStream } from '../ai/claude';
 import type { GeneratedFile, GenerationResult, StreamCallbacks } from './bolt-generator';
 
 
@@ -341,20 +340,12 @@ BUILD THE BEST PERSONAL TOOL EVER!`;
 // ============================================================================
 
 export class PersonalToolGenerator {
-  private client: Anthropic;
-
-  constructor(apiKey?: string) {
-    this.client = new Anthropic({
-      apiKey: apiKey || process.env.ANTHROPIC_API_KEY,
-    });
-  }
 
   /**
    * Generate a personal tool from a prompt
    */
   async generate(
     prompt: string,
-    jobId?: string,
     callbacks?: StreamCallbacks
   ): Promise<GenerationResult> {
     try {
@@ -368,10 +359,10 @@ export class PersonalToolGenerator {
       const userPrompt = this.buildUserPrompt(prompt);
 
       // Call Claude API
-      const stream = await this.client.messages.stream({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 32000, // Smaller than SaaS (64K), but enough for personal tools
-        temperature: 0.7,
+      const stream = streamMessage({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 128000,
         system: PERSONAL_TOOL_SYSTEM_PROMPT,
         messages: [{
           role: 'user',
@@ -391,6 +382,9 @@ export class PersonalToolGenerator {
           stopReason = (event as any).message?.stop_reason || 'unknown';
         }
       }
+
+      // Throws ClaudeRefusalError if the model declined
+      await finishStream(stream);
 
       // Parse files from response
       let files = this.parseFiles(responseText);

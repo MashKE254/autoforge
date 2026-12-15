@@ -1,30 +1,77 @@
 /**
- * SMART UNIFIED GENERATOR
- * 
- * File: src/lib/generation/unified-generator.ts
- * 
- * Automatically chooses the right generation strategy:
- * - Simple prompts → Single-pass BoltGenerator (fast, 1 API call)
- * - Complex prompts → Multi-pass OrchestratedGenerator (thorough, 6 API calls)
- * 
- * This is what makes AutoForge better than competitors:
- * ONE PROMPT → COMPLETE APPLICATION (no matter how complex)
+ * The single generation entry point.
+ *
+ * Every app AutoForge builds goes through `unifiedGenerator.generate()`:
+ *
+ * 1. A specialist `generatorType` from the recommender (saas, workflow,
+ *    agent, api) routes straight to that generator.
+ * 2. Otherwise the mode decides: PREVIEW (mock-data UI), PERSONAL
+ *    (localStorage tool), or SINGLE_USER / SAAS (managed stack). AUTO asks
+ *    the AI classifier, with keyword rules as the fallback.
+ * 3. SINGLE_USER / SAAS prompts get integration modules, then either one
+ *    Bolt pass or, for complex prompts (or generatorType "orchestrated"),
+ *    the multi-agent orchestrator.
+ *
+ * Generators here only produce files. Job status and file storage belong
+ * to `runGenerationJob` (src/lib/generation/run-job.ts).
  */
 
-import { BoltGenerator, boltGenerator } from './bolt-generator';
-import { OrchestratedGenerator, orchestratedGenerator } from './orchestrated-generator';
-import { PersonalToolGenerator, personalToolGenerator } from './personal-tool-generator';
-import { GeneratedFile, GenerationResult, StreamCallbacks } from './bolt-generator';
-import { prisma } from '../prisma';
+import { boltGenerator, GeneratedFile, GenerationResult, StreamCallbacks } from './bolt-generator';
+import { personalToolGenerator } from './personal-tool-generator';
+import { saasGenerator } from './saas-generator';
+import { workflowGenerator } from './workflow-generator';
+import { agentGenerator } from './agent-generator';
+import { apiGenerator } from './api-generator';
 import { dynamicModuleGenerator, DynamicModule, DynamicModuleGenerator } from './dynamic-module-generator';
 import { multiAgentOrchestrator, MultiAgentResult } from './orchestrator/multi-agent-orchestrator';
-import { ClassificationResult } from '@/app/api/generate/classify/route';
+import { classifyPromptMode, ClassificationResult } from './mode-classifier';
+
+// ============================================================================
+// PUBLIC TYPES
+// ============================================================================
+
+export const GENERATION_MODES = ['AUTO', 'PREVIEW', 'PERSONAL', 'SINGLE_USER', 'SAAS'] as const;
+export type RequestedMode = (typeof GENERATION_MODES)[number];
+export type ResolvedMode = Exclude<RequestedMode, 'AUTO'>;
+
+/** Generator types the recommender can ask for. */
+export const GENERATOR_TYPES = ['bolt', 'saas', 'workflow', 'agent', 'api', 'orchestrated'] as const;
+export type GeneratorType = (typeof GENERATOR_TYPES)[number];
+
+export type GenerationStrategy =
+  | 'preview'
+  | 'personal'
+  | 'simple'
+  | 'multi-agent'
+  | 'saas-generator'
+  | 'workflow-generator'
+  | 'agent-generator'
+  | 'api-generator';
+
+export interface GenerateOptions {
+  mode?: RequestedMode;
+  generatorType?: GeneratorType;
+  callbacks?: GenerationCallbacks;
+}
+
+export interface GenerationCallbacks extends StreamCallbacks {
+  onModeSelected?: (mode: ResolvedMode) => void;
+  onStrategySelected?: (strategy: GenerationStrategy) => void;
+  onClassificationResult?: (result: ClassificationResult) => void;
+  onComplexityAnalysis?: (analysis: ComplexityAnalysis) => void;
+  onModulesDetected?: (modules: DynamicModule[]) => void;
+}
+
+export type AppGenerationResult = (GenerationResult | MultiAgentResult) & {
+  mode: ResolvedMode;
+  strategy: GenerationStrategy;
+};
 
 // ============================================================================
 // COMPLEXITY DETECTION
 // ============================================================================
 
-interface ComplexityAnalysis {
+export interface ComplexityAnalysis {
   score: number;  // 0-100
   isComplex: boolean;
   reasons: string[];
@@ -114,317 +161,145 @@ function analyzePromptComplexity(prompt: string): ComplexityAnalysis {
   };
 }
 
-// ============================================================================
-// AI-POWERED CLASSIFICATION
-// ============================================================================
-
-/**
- * Call the AI classifier to determine generation mode
- * Returns classification result with confidence score
- */
-async function callAIClassifier(prompt: string): Promise<ClassificationResult | null> {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-    const response = await fetch(`${baseUrl}/api/generate/classify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt }),
-    });
-
-    if (!response.ok) {
-      console.warn(`   ⚠️  AI classifier failed (${response.status}), falling back to keyword-based`);
-      return null;
-    }
-
-    const data = await response.json();
-    if (data.success && data.classification) {
-      return data.classification;
-    }
-
-    return null;
-  } catch (error) {
-    console.warn('   ⚠️  AI classifier error, falling back to keyword-based:', error);
-    return null;
-  }
-}
 
 // ============================================================================
 // UNIFIED GENERATOR
 // ============================================================================
 
+const SPECIALISTS = {
+  saas: { strategy: 'saas-generator', mode: 'SAAS', generator: saasGenerator },
+  workflow: { strategy: 'workflow-generator', mode: 'SINGLE_USER', generator: workflowGenerator },
+  agent: { strategy: 'agent-generator', mode: 'SINGLE_USER', generator: agentGenerator },
+  api: { strategy: 'api-generator', mode: 'SINGLE_USER', generator: apiGenerator },
+} as const;
+
 export class UnifiedGenerator {
-  private boltGenerator: BoltGenerator;
-  private orchestratedGenerator: OrchestratedGenerator;
-  private personalToolGenerator: PersonalToolGenerator;
+  async generate(prompt: string, options: GenerateOptions = {}): Promise<AppGenerationResult> {
+    const { generatorType, callbacks } = options;
+    const requestedMode = options.mode ?? 'AUTO';
 
-  constructor() {
-    this.boltGenerator = boltGenerator;
-    this.orchestratedGenerator = orchestratedGenerator;
-    this.personalToolGenerator = personalToolGenerator;
-  }
-
-  /**
-   * Generate an application - automatically chooses the right strategy
-   *
-   * @param prompt - User's description of what to build
-   * @param mode - Generation mode: 'PERSONAL' (default) | 'SAAS' | 'AUTO'
-   * @param jobId - Optional job ID for tracking
-   * @param callbacks - Progress callbacks
-   */
-  async generate(
-    prompt: string,
-    mode: 'PREVIEW' | 'PERSONAL' | 'SINGLE_USER' | 'SAAS' | 'AUTO' = 'AUTO',
-    jobId?: string,
-    callbacks?: StreamCallbacks & {
-      onComplexityAnalysis?: (analysis: ComplexityAnalysis) => void;
-      onStrategySelected?: (strategy: 'simple' | 'orchestrated' | 'personal' | 'single-user' | 'multi-agent' | 'preview') => void;
-      onModulesDetected?: (modules: DynamicModule[]) => void;
-      onModeSelected?: (mode: 'PREVIEW' | 'PERSONAL' | 'SINGLE_USER' | 'SAAS') => void;
-      onClassificationResult?: (result: ClassificationResult) => void;
-      onPhaseStart?: (phase: string, agent: string) => void;
-      onPhaseComplete?: (phase: string, duration: number) => void;
-      onQualityMetrics?: (metrics: any) => void;
+    // ------------------------------------------------------------------
+    // 1. Specialist generators requested by the recommender
+    // ------------------------------------------------------------------
+    if (generatorType && generatorType in SPECIALISTS) {
+      const specialist = SPECIALISTS[generatorType as keyof typeof SPECIALISTS];
+      console.log(`\n🎯 Specialist generator: ${specialist.strategy}`);
+      callbacks?.onModeSelected?.(specialist.mode);
+      callbacks?.onStrategySelected?.(specialist.strategy);
+      const result = await specialist.generator.generate(prompt, callbacks);
+      return { ...result, mode: specialist.mode, strategy: specialist.strategy };
     }
-  ): Promise<GenerationResult | MultiAgentResult> {
-    // ========================================================================
-    // STEP 0: PREVIEW MODE (Free, Fast, Mock Data)
-    // ========================================================================
 
-    if (mode === 'PREVIEW') {
-      console.log(`\n🎬 PREVIEW MODE`);
-      console.log(`   Free preview with mock data`);
-      console.log(`   No integrations, no quality checks`);
-      callbacks?.onStrategySelected?.('preview');
+    // ------------------------------------------------------------------
+    // 2. Preview: mock data, no integrations
+    // ------------------------------------------------------------------
+    if (requestedMode === 'PREVIEW') {
+      console.log(`\n🎬 PREVIEW MODE (mock data, no integrations)`);
       callbacks?.onModeSelected?.('PREVIEW');
+      callbacks?.onStrategySelected?.('preview');
       callbacks?.onProgress?.('Generating preview with mock data...');
-
-      return await this.boltGenerator.generate(prompt, jobId, callbacks, false, true); // preview=true
+      const result = await boltGenerator.generate(prompt, callbacks, { preview: true });
+      return { ...result, mode: 'PREVIEW', strategy: 'preview' };
     }
 
-    // ========================================================================
-    // STEP 1: MODE SELECTION (AI-Powered with Fallback)
-    // ========================================================================
-
-    let finalMode: 'PERSONAL' | 'SINGLE_USER' | 'SAAS';
-    let classificationResult: ClassificationResult | null = null;
-
-    if (mode === 'AUTO') {
-      console.log(`\n🤖 AI-Powered Classification...`);
+    // ------------------------------------------------------------------
+    // 3. Resolve the mode (AI classifier, keyword fallback)
+    // ------------------------------------------------------------------
+    let mode: Exclude<ResolvedMode, 'PREVIEW'>;
+    if (requestedMode === 'AUTO') {
       callbacks?.onProgress?.('Analyzing prompt with AI classifier...');
-
-      // Try AI classifier first
-      classificationResult = await callAIClassifier(prompt);
-
-      if (classificationResult) {
-        finalMode = classificationResult.mode;
-        console.log(`   ✓ AI Classification: ${finalMode} (${(classificationResult.confidence * 100).toFixed(0)}% confident)`);
-        console.log(`   Reasoning: ${classificationResult.reasoning}`);
-
-        if (classificationResult.promptQuality === 'MINIMAL' && classificationResult.suggestedEnhancements) {
-          console.log(`   💡 Suggested Enhancements:`);
-          classificationResult.suggestedEnhancements.forEach(e => console.log(`      - ${e}`));
-        }
-
-        callbacks?.onClassificationResult?.(classificationResult);
+      const classification = await classifyPromptMode(prompt);
+      if (classification) {
+        mode = classification.mode;
+        console.log(`   ✓ AI classification: ${mode} (${(classification.confidence * 100).toFixed(0)}% confident)`);
+        callbacks?.onClassificationResult?.(classification);
       } else {
-        // Fallback to keyword-based classification
-        console.log(`   ⚠️  AI classifier unavailable, using keyword-based fallback`);
-        finalMode = this.determineMode(prompt);
+        mode = this.determineMode(prompt);
       }
     } else {
-      finalMode = mode;
+      mode = requestedMode;
     }
 
-    console.log(`\n🎯 GENERATION MODE: ${finalMode}`);
-    console.log(`   Prompt: "${prompt.slice(0, 100)}..."`);
-    callbacks?.onModeSelected?.(finalMode);
+    console.log(`\n🎯 GENERATION MODE: ${mode}`);
+    callbacks?.onModeSelected?.(mode);
 
-    // If PERSONAL mode, use PersonalToolGenerator (skip complexity analysis and modules)
-    if (finalMode === 'PERSONAL') {
-      console.log(`\n🛠️  Using PERSONAL TOOL generator`);
-      console.log(`   Simple browser tool - localStorage, basic code`);
+    if (mode === 'PERSONAL') {
       callbacks?.onStrategySelected?.('personal');
       callbacks?.onProgress?.('Generating personal tool...');
-
-      return await this.personalToolGenerator.generate(prompt, jobId, callbacks);
+      const result = await personalToolGenerator.generate(prompt, callbacks);
+      return { ...result, mode, strategy: 'personal' };
     }
 
-    // ========================================================================
-    // STEP 2: SINGLE_USER or SAAS MODE - Dynamic Modules & Complexity Analysis
-    // ========================================================================
+    // ------------------------------------------------------------------
+    // 4. SINGLE_USER / SAAS: integration modules + bolt or multi-agent
+    // ------------------------------------------------------------------
+    const singleUser = mode === 'SINGLE_USER';
 
-    const isSingleUser = finalMode === 'SINGLE_USER';
-    console.log(`\n${isSingleUser ? '👤' : '🏢'} Using ${finalMode} generator`);
-    if (isSingleUser) {
-      console.log(`   Production-grade app for one user - real backend/DB, no auth`);
-    } else {
-      console.log(`   Full multi-tenant SaaS - auth, billing, user management`);
-    }
-
-    // Generate required modules dynamically using Claude API
     callbacks?.onProgress?.('Analyzing required integrations...');
     const moduleResult = await dynamicModuleGenerator.generateModules(prompt);
-    const detectedModules = moduleResult.modules;
+    const modules = moduleResult.modules;
+    callbacks?.onModulesDetected?.(modules);
 
-    callbacks?.onModulesDetected?.(detectedModules);
-
-    console.log(`\n🔍 Dynamic Module Analysis:`);
-    console.log(`   ${moduleResult.summary}`);
-    if (detectedModules.length > 0) {
-      console.log(`   Generated modules:`);
-      detectedModules.forEach(m => console.log(`     - ${m.name}: ${m.description}`));
-    }
-
-    // Enhance prompt with module requirements
     let enhancedPrompt = prompt;
-    if (detectedModules.length > 0) {
-      const modulesPrompt = DynamicModuleGenerator.getModulesPrompt(detectedModules);
-      enhancedPrompt = `${prompt}\n\n${modulesPrompt}`;
-      callbacks?.onProgress?.(`Generated ${detectedModules.length} integration modules...`);
+    if (modules.length > 0) {
+      enhancedPrompt = `${prompt}\n\n${DynamicModuleGenerator.getModulesPrompt(modules)}`;
+      callbacks?.onProgress?.(`Generated ${modules.length} integration modules...`);
     }
 
-    // Analyze complexity
     const complexity = analyzePromptComplexity(prompt);
     callbacks?.onComplexityAnalysis?.(complexity);
 
-    console.log(`\n📊 Complexity Analysis:`);
-    console.log(`   Score: ${complexity.score}/100`);
-    console.log(`   Complex: ${complexity.isComplex}`);
-    console.log(`   Reasons: ${complexity.reasons.join(', ')}`);
+    const skipQualityAgents = process.env.SKIP_QUALITY_CHECKS === 'true';
+    const useMultiAgent =
+      !skipQualityAgents && (generatorType === 'orchestrated' || complexity.isComplex);
 
-    // Check if development mode (skip expensive quality checks)
-    const isDevelopmentMode = process.env.SKIP_QUALITY_CHECKS === 'true';
-    if (isDevelopmentMode) {
-      console.log(`\n🔧 DEVELOPMENT MODE: Skipping quality checks to save API costs`);
-    }
-
-    // Choose strategy
     let result: GenerationResult | MultiAgentResult;
+    let strategy: GenerationStrategy;
 
-    if (complexity.isComplex && !isDevelopmentMode) {
-      console.log(`\n🚀 Using REVOLUTIONARY MULTI-AGENT ORCHESTRATOR`);
-      callbacks?.onStrategySelected?.('multi-agent');
-      callbacks?.onProgress?.(`Complex application detected (score: ${complexity.score}). Activating 9 specialized AI agents...`);
-
-      result = await multiAgentOrchestrator.generate(enhancedPrompt, jobId, {
-        ...callbacks,
-        onPhaseStart: callbacks?.onPhaseStart,
-        onPhaseComplete: callbacks?.onPhaseComplete,
-        onQualityMetrics: callbacks?.onQualityMetrics,
-      });
-
-      // Log quality metrics
-      if ('qualityMetrics' in result) {
-        console.log(`\n📊 QUALITY METRICS:`);
-        console.log(`   Overall Score: ${result.qualityMetrics.overallScore}/100 (${result.qualityMetrics.grade})`);
-        console.log(`   Test Coverage: ${result.qualityMetrics.testCoverage}%`);
-        console.log(`   Accessibility: ${result.qualityMetrics.accessibilityScore}/100`);
-        console.log(`   Type Safety: ${result.qualityMetrics.typeSafetyScore}/100`);
-        console.log(`   Security: ${result.qualityMetrics.securityScore}/100`);
-        console.log(`   Performance: ${result.qualityMetrics.performanceScore}/100`);
-      }
+    if (useMultiAgent) {
+      strategy = 'multi-agent';
+      callbacks?.onStrategySelected?.(strategy);
+      callbacks?.onProgress?.(`Complex application (score ${complexity.score}). Running the multi-agent pipeline...`);
+      result = await multiAgentOrchestrator.generate(enhancedPrompt, callbacks, { singleUser });
     } else {
-      console.log(`\n⚡ Using SIMPLE generation (single-pass)`);
-      callbacks?.onStrategySelected?.('simple');
+      strategy = 'simple';
+      callbacks?.onStrategySelected?.(strategy);
       callbacks?.onProgress?.('Starting single-pass generation...');
-
-      result = await this.boltGenerator.generate(enhancedPrompt, jobId, callbacks, isSingleUser);
+      result = await boltGenerator.generate(enhancedPrompt, callbacks, { singleUser });
     }
 
-    // Append dynamically generated module files to result
-    if (detectedModules.length > 0) {
-      const moduleFiles = DynamicModuleGenerator.getModuleFiles(detectedModules);
-      console.log(`\n📦 Adding ${moduleFiles.length} integration files`);
+    if (result.success && modules.length > 0) {
+      await this.addModuleFiles(result.files, modules);
+    }
 
-      result.files.push(...moduleFiles.map(f => ({
-        path: f.path,
-        content: f.content,
-        language: 'typescript',
-      })));
+    return { ...result, mode, strategy };
+  }
 
-      // Add module dependencies to package.json if it exists
-      const packageJsonFile = result.files.find(f => f.path === 'package.json');
-      if (packageJsonFile) {
-        const moduleDeps = DynamicModuleGenerator.getAllDependencies(detectedModules);
-        if (moduleDeps.length > 0) {
-          console.log(`   Validating ${moduleDeps.length} dependencies: ${moduleDeps.join(', ')}`);
+  /** Append generated integration modules and their npm dependencies. */
+  private async addModuleFiles(files: GeneratedFile[], modules: DynamicModule[]): Promise<void> {
+    for (const file of DynamicModuleGenerator.getModuleFiles(modules)) {
+      files.push({ path: file.path, content: file.content, language: 'typescript' });
+    }
 
-          try {
-            const packageJson = JSON.parse(packageJsonFile.content);
-            packageJson.dependencies = packageJson.dependencies || {};
+    const packageJsonFile = files.find((f) => f.path === 'package.json');
+    const moduleDeps = DynamicModuleGenerator.getAllDependencies(modules);
+    if (!packageJsonFile || moduleDeps.length === 0) return;
 
-            // Validate and add module dependencies
-            const validDeps: string[] = [];
-            const invalidDeps: string[] = [];
-
-            for (const dep of moduleDeps) {
-              // Skip if already in package.json
-              if (packageJson.dependencies[dep]) {
-                validDeps.push(dep);
-                continue;
-              }
-
-              // Validate package exists on npm
-              const isValid = await this.validateNpmPackage(dep);
-              if (isValid) {
-                packageJson.dependencies[dep] = 'latest';
-                validDeps.push(dep);
-              } else {
-                invalidDeps.push(dep);
-                console.warn(`   ⚠️  Skipping non-existent package: ${dep}`);
-              }
-            }
-
-            if (validDeps.length > 0) {
-              console.log(`   ✓ Added ${validDeps.length} valid dependencies: ${validDeps.join(', ')}`);
-            }
-            if (invalidDeps.length > 0) {
-              console.warn(`   ⚠️  Skipped ${invalidDeps.length} invalid dependencies: ${invalidDeps.join(', ')}`);
-            }
-
-            packageJsonFile.content = JSON.stringify(packageJson, null, 2);
-          } catch (error) {
-            console.error('   Failed to add module dependencies to package.json:', error);
-          }
+    try {
+      const packageJson = JSON.parse(packageJsonFile.content);
+      packageJson.dependencies = packageJson.dependencies || {};
+      for (const dep of moduleDeps) {
+        if (packageJson.dependencies[dep]) continue;
+        if (await this.validateNpmPackage(dep)) {
+          packageJson.dependencies[dep] = 'latest';
+        } else {
+          console.warn(`   ⚠️  Skipping package that is not on npm: ${dep}`);
         }
       }
-
-      // Log setup instructions
-      const setupInstructions = DynamicModuleGenerator.getSetupInstructions(detectedModules);
-      if (setupInstructions) {
-        console.log(setupInstructions);
-      }
+      packageJsonFile.content = JSON.stringify(packageJson, null, 2);
+    } catch (error) {
+      console.error('   Failed to add module dependencies to package.json:', error);
     }
-
-    return result;
-  }
-  
-  /**
-   * Force orchestrated generation regardless of complexity
-   */
-  async generateComplex(
-    prompt: string,
-    jobId?: string,
-    callbacks?: StreamCallbacks
-  ): Promise<GenerationResult> {
-    console.log(`\n🔧 Forcing ORCHESTRATED generation`);
-    callbacks?.onProgress?.('Using multi-pass orchestrated generation...');
-    
-    return this.orchestratedGenerator.generate(prompt, jobId, callbacks);
-  }
-  
-  /**
-   * Force simple generation regardless of complexity
-   */
-  async generateSimple(
-    prompt: string,
-    jobId?: string,
-    callbacks?: StreamCallbacks
-  ): Promise<GenerationResult> {
-    console.log(`\n⚡ Forcing SIMPLE generation`);
-    callbacks?.onProgress?.('Using single-pass generation...');
-
-    return this.boltGenerator.generate(prompt, jobId, callbacks);
   }
 
   /**
@@ -567,19 +442,6 @@ export class UnifiedGenerator {
   }
 }
 
-// Export singleton
 export const unifiedGenerator = new UnifiedGenerator();
 
-// Convenience function
-export async function generateFromPrompt(
-  prompt: string,
-  jobId?: string,
-  callbacks?: StreamCallbacks
-): Promise<GenerationResult> {
-  return unifiedGenerator.generate(prompt, jobId, callbacks);
-}
-
-// Re-export types
 export type { GeneratedFile, GenerationResult, StreamCallbacks };
-export type { ComplexityAnalysis };
-export type { MultiAgentResult };

@@ -17,7 +17,7 @@ import { generateMagicLink } from '@/lib/auth/magic-link';
 import { sendMagicLinkEmail } from '@/lib/email/magic-link';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2024-11-20.acacia',
+  apiVersion: '2025-11-17.clover',
 });
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!;
@@ -178,26 +178,28 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     },
   });
 
-  // 6. Create transaction record
+  // 6. Calculate creator revenue (platform fee) and record the transaction
   const amount = session.amount_total || 0;
+  const platformFeePercent = 8; // 8% platform fee
+  const creatorAmount = Math.round(amount * (100 - platformFeePercent) / 100);
+
   await prisma.transaction.create({
     data: {
-      userId: user.id,
       publishedAppId: app.id,
-      amount,
-      currency: session.currency?.toUpperCase() || 'USD',
-      type: 'SUBSCRIPTION_PAYMENT',
+      grossAmount: amount,
+      stripeFee: 0, // not fetched from the balance transaction
+      platformFee: amount - creatorAmount,
+      netAmount: creatorAmount,
+      platformFeePercent,
+      currency: session.currency || 'usd',
+      type: app.pricingModel === 'SUBSCRIPTION' ? 'SUBSCRIPTION_PAYMENT' : 'ONE_TIME_PAYMENT',
       status: 'SUCCEEDED',
-      description: `Purchase of ${app.name}`,
-      stripePaymentIntentId: session.payment_intent as string,
+      customerEmail: normalizedEmail,
+      stripePaymentIntentId: typeof session.payment_intent === 'string' ? session.payment_intent : null,
     },
   });
 
   console.log(`   ✅ Transaction recorded: $${amount / 100}`);
-
-  // 7. Calculate creator revenue (platform fee)
-  const platformFeePercent = 8; // 8% platform fee
-  const creatorAmount = Math.round(amount * (100 - platformFeePercent) / 100);
 
   await prisma.publishedApp.update({
     where: { id: app.id },
@@ -229,7 +231,9 @@ async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
   console.log(`💰 Payment succeeded: ${invoice.id}`);
 
   // Find subscription and record recurring payment
-  const subscriptionId = invoice.subscription as string;
+  const parentSubscription = invoice.parent?.subscription_details?.subscription;
+  const subscriptionId =
+    typeof parentSubscription === 'string' ? parentSubscription : parentSubscription?.id;
 
   if (!subscriptionId) {
     return; // One-time payment, already handled in checkout.session.completed
@@ -252,24 +256,28 @@ async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
 
   // Record transaction
   const amount = invoice.amount_paid;
+  const platformFeePercent = 8;
+  const creatorAmount = Math.round(amount * (100 - platformFeePercent) / 100);
+
   await prisma.transaction.create({
     data: {
-      userId: subscription.userId,
       publishedAppId: subscription.publishedAppId,
-      amount,
-      currency: invoice.currency.toUpperCase(),
+      grossAmount: amount,
+      stripeFee: 0, // not fetched from the balance transaction
+      platformFee: amount - creatorAmount,
+      netAmount: creatorAmount,
+      platformFeePercent,
+      currency: invoice.currency,
       type: 'SUBSCRIPTION_PAYMENT',
       status: 'SUCCEEDED',
-      description: `Recurring payment for ${subscription.publishedApp.name}`,
-      stripePaymentIntentId: invoice.payment_intent as string,
+      customerEmail: subscription.user.email,
+      stripeInvoiceId: invoice.id,
     },
   });
 
   console.log(`   ✅ Recurring payment recorded: $${amount / 100}`);
 
   // Update creator revenue
-  const platformFeePercent = 8;
-  const creatorAmount = Math.round(amount * (100 - platformFeePercent) / 100);
 
   await prisma.publishedApp.update({
     where: { id: subscription.publishedAppId },
@@ -300,7 +308,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
     where: { id: appSubscription.id },
     data: {
       status: 'CANCELLED',
-      endedAt: new Date(),
+      cancelledAt: new Date(),
     },
   });
 

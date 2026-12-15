@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     };
 
     // 3. Validate plan
-    const plan = PLANS[planId] as PlanConfig | undefined;
+    const plan = (PLANS as Partial<Record<PlanTier, PlanConfig>>)[planId];
     if (!plan) {
       return NextResponse.json(
         { error: 'Invalid plan' },

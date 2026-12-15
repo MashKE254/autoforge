@@ -18,7 +18,7 @@
  * - Premium loading states
  */
 
-import { useState, useEffect, useCallback, type ElementType } from 'react';
+import { Suspense, useState, useEffect, useCallback, type ElementType } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -410,13 +410,16 @@ function CommandPalette({
 // MAIN COMPONENT
 // ============================================================================
 
-export default function DashboardRedesign() {
+function DashboardRedesignContent() {
   const { data: session, status: authStatus } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
 
   // Core State
   const [prompt, setPrompt] = useState(searchParams.get('prompt') || '');
+  // Generator the recommender picked for its suggested prompt
+  const recommendedPrompt = searchParams.get('prompt') || '';
+  const recommendedGenerator = searchParams.get('generator');
   const [isGenerating, setIsGenerating] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [generatedFiles, setGeneratedFiles] = useState<string[]>([]);
@@ -523,9 +526,12 @@ export default function DashboardRedesign() {
   const handleInitialSubmit = async () => {
     if (!prompt.trim()) return;
 
-    // ... (keep existing generation logic)
-    // For now, just redirect to generation
-    router.push(`/generate?prompt=${encodeURIComponent(prompt)}`);
+    const params = new URLSearchParams({ prompt });
+    // Keep the recommender's generator only while its prompt is unchanged
+    if (recommendedGenerator && prompt === recommendedPrompt) {
+      params.set('generator', recommendedGenerator);
+    }
+    router.push(`/generate?${params.toString()}`);
   };
 
   const handleTemplateClick = (template: QuickTemplate) => {
@@ -1010,5 +1016,14 @@ export default function DashboardRedesign() {
         </div>
       </div>
     </div>
+  );
+}
+
+// useSearchParams() needs a Suspense boundary for the page to prerender.
+export default function DashboardRedesign() {
+  return (
+    <Suspense fallback={null}>
+      <DashboardRedesignContent />
+    </Suspense>
   );
 }

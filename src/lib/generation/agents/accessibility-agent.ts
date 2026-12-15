@@ -11,15 +11,11 @@
  * - Ensures semantic HTML
  * - Generates screen reader announcements
  *
- * TARGET: 100% WCAG 2.1 AA compliance by default
- *
- * This is what makes AutoForge better than competitors:
- * - v0.dev: ~40% accessible
- * - bolt.new: ~40% accessible
- * - AutoForge: 100% WCAG 2.1 AA compliant
+ * The review and the fixes are done by the model. Nothing here runs an
+ * accessibility audit, so the result is not a measured WCAG conformance level.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 import { GeneratedFile } from '../bolt-generator';
 
 // ============================================================================
@@ -30,8 +26,8 @@ export interface AccessibilityReport {
   file: string;
   issues: AccessibilityIssue[];
   suggestions: string[];
-  wcagLevel: 'A' | 'AA' | 'AAA' | 'FAIL';
-  score: number; // 0-100
+  /** Set when the file could not be reviewed; no issues are known for it. */
+  reviewFailed?: boolean;
 }
 
 export interface AccessibilityIssue {
@@ -46,8 +42,7 @@ export interface AccessibilityIssue {
 export interface AccessibilityResult {
   enhancedFiles: GeneratedFile[];
   reports: AccessibilityReport[];
-  overallScore: number;
-  passesWCAG: boolean;
+  filesFixed: number;
   summary: string;
 }
 
@@ -253,9 +248,7 @@ Analyze the component and output a JSON report:
   "suggestions": [
     "Consider using semantic HTML <button> instead of <div role='button'>",
     "Add focus-visible styles for keyboard users"
-  ],
-  "wcagLevel": "AA",
-  "score": 85
+  ]
 }
 \`\`\`
 
@@ -550,16 +543,6 @@ Before outputting, ensure you have fixed:
 // ============================================================================
 
 export class AccessibilityAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      throw new Error('ANTHROPIC_API_KEY environment variable is required for AccessibilityAgent');
-    }
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   /**
    * Validate and enhance all components for WCAG 2.1 AA compliance
    */
@@ -567,7 +550,7 @@ export class AccessibilityAgent {
     files: GeneratedFile[],
     callbacks?: {
       onProgress?: (message: string) => void;
-      onFileProcessed?: (path: string, score: number) => void;
+      onFileProcessed?: (path: string, fixed: boolean) => void;
     }
   ): Promise<AccessibilityResult> {
     callbacks?.onProgress?.('Analyzing components for accessibility...');
@@ -583,37 +566,31 @@ export class AccessibilityAgent {
 
     const enhancedFiles: GeneratedFile[] = [];
     const reports: AccessibilityReport[] = [];
-    let totalScore = 0;
+    let filesFixed = 0;
 
     for (const file of componentFiles) {
       callbacks?.onProgress?.(`Analyzing ${file.path}...`);
 
-      // Validate accessibility
       const report = await this.validateAccessibility(file);
       reports.push(report);
 
-      callbacks?.onProgress?.(`${file.path}: Score ${report.score}/100 (${report.wcagLevel})`);
-
-      // Fix issues if score is below 90
-      if (report.score < 90) {
-        callbacks?.onProgress?.(`Fixing ${report.issues.length} issues in ${file.path}...`);
-
-        const fixed = await this.fixAccessibilityIssues(file, report);
-        if (fixed) {
-          enhancedFiles.push(fixed);
-          callbacks?.onFileProcessed?.(file.path, 95); // Assume fixed to 95+
-          totalScore += 95;
-        } else {
-          enhancedFiles.push(file);
-          callbacks?.onFileProcessed?.(file.path, report.score);
-          totalScore += report.score;
-        }
-      } else {
-        // Already good enough
+      // Rewrite the file only when the review reported something worth fixing.
+      const fixable = report.issues.filter(i => i.severity !== 'minor');
+      if (fixable.length === 0) {
         enhancedFiles.push(file);
-        callbacks?.onFileProcessed?.(file.path, report.score);
-        totalScore += report.score;
+        callbacks?.onFileProcessed?.(file.path, false);
+        continue;
       }
+
+      callbacks?.onProgress?.(`Fixing ${fixable.length} issues in ${file.path}...`);
+      const fixed = await this.fixAccessibilityIssues(file, report);
+      if (fixed) {
+        enhancedFiles.push(fixed);
+        filesFixed++;
+      } else {
+        enhancedFiles.push(file);
+      }
+      callbacks?.onFileProcessed?.(file.path, Boolean(fixed));
     }
 
     // Add non-component files unchanged
@@ -622,27 +599,21 @@ export class AccessibilityAgent {
     );
     enhancedFiles.push(...nonComponentFiles);
 
-    const overallScore = componentFiles.length > 0 ? Math.round(totalScore / componentFiles.length) : 100;
-    const passesWCAG = overallScore >= 90;
-
     const criticalIssues = reports.reduce((sum, r) => sum + r.issues.filter(i => i.severity === 'critical').length, 0);
     const seriousIssues = reports.reduce((sum, r) => sum + r.issues.filter(i => i.severity === 'serious').length, 0);
 
     const summary = `Accessibility Enhancement Complete:
-- Overall Score: ${overallScore}/100
-- WCAG 2.1 Level: ${passesWCAG ? 'AA ✓' : 'FAIL ✗'}
-- Components Analyzed: ${componentFiles.length}
-- Critical Issues Fixed: ${criticalIssues}
-- Serious Issues Fixed: ${seriousIssues}
-- Total Issues Addressed: ${reports.reduce((sum, r) => sum + r.issues.length, 0)}`;
+- Components reviewed by AI: ${componentFiles.length} (${reports.filter(r => r.reviewFailed).length} could not be reviewed)
+- Issues reported: ${reports.reduce((sum, r) => sum + r.issues.length, 0)} (${criticalIssues} critical, ${seriousIssues} serious)
+- Files rewritten to address them: ${filesFixed}
+- Not verified with an accessibility audit tool`;
 
     callbacks?.onProgress?.('✅ Accessibility enhancement complete!');
 
     return {
       enhancedFiles,
       reports,
-      overallScore,
-      passesWCAG,
+      filesFixed,
       summary,
     };
   }
@@ -652,9 +623,10 @@ export class AccessibilityAgent {
    */
   private async validateAccessibility(file: GeneratedFile): Promise<AccessibilityReport> {
     try {
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 4096,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'low',
+        maxTokens: 16000,
         messages: [
           {
             role: 'user',
@@ -663,9 +635,9 @@ export class AccessibilityAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') {
-        return this.createDefaultReport(file.path, 50);
+        return this.createDefaultReport(file.path);
       }
 
       // Extract JSON from response
@@ -674,7 +646,7 @@ export class AccessibilityAgent {
         // Try to find raw JSON
         const rawJsonMatch = response.text.match(/\{[\s\S]+\}/);
         if (!rawJsonMatch) {
-          return this.createDefaultReport(file.path, 50);
+          return this.createDefaultReport(file.path);
         }
       }
 
@@ -684,12 +656,10 @@ export class AccessibilityAgent {
         file: file.path,
         issues: reportData.issues || [],
         suggestions: reportData.suggestions || [],
-        wcagLevel: reportData.wcagLevel || 'FAIL',
-        score: reportData.score || 50,
       };
     } catch (error) {
       console.error(`Failed to validate accessibility for ${file.path}:`, error);
-      return this.createDefaultReport(file.path, 50);
+      return this.createDefaultReport(file.path);
     }
   }
 
@@ -708,9 +678,10 @@ export class AccessibilityAgent {
         )
         .join('\n\n');
 
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8192,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
         messages: [
           {
             role: 'user',
@@ -719,7 +690,7 @@ export class AccessibilityAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return null;
 
       let fixedContent = response.text;
@@ -744,13 +715,12 @@ export class AccessibilityAgent {
   /**
    * Create a default report when validation fails
    */
-  private createDefaultReport(filePath: string, score: number): AccessibilityReport {
+  private createDefaultReport(filePath: string): AccessibilityReport {
     return {
       file: filePath,
       issues: [],
       suggestions: ['Manual accessibility review recommended'],
-      wcagLevel: score >= 90 ? 'AA' : 'FAIL',
-      score,
+      reviewFailed: true,
     };
   }
 }

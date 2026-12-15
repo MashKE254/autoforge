@@ -27,6 +27,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { CLAUDE_MODELS } from '@/lib/ai/claude';
 import Anthropic from '@anthropic-ai/sdk';
 
 // Initialize Anthropic client with master key
@@ -125,7 +126,7 @@ async function checkUsageLimits(managedAppId: string, userId: string) {
 
   // Get plan limits
   const planLimits = await prisma.planLimits.findUnique({
-    where: { plan: user.subscription.tier },
+    where: { plan: user.subscription.plan },
   });
 
   if (!planLimits) {
@@ -263,7 +264,7 @@ export async function POST(request: NextRequest) {
 
     // 4. Parse request body
     const body = await request.json();
-    const { messages, model = 'claude-3-5-sonnet-20241022', max_tokens = 4096, stream = false } = body;
+    const { messages, model = CLAUDE_MODELS.generation, max_tokens = 4096, stream = false } = body;
 
     if (!messages || !Array.isArray(messages)) {
       return NextResponse.json(
@@ -405,7 +406,7 @@ export async function GET(request: NextRequest) {
 
     const planLimits = user?.subscription
       ? await prisma.planLimits.findUnique({
-          where: { plan: user.subscription.tier },
+          where: { plan: user.subscription.plan },
         })
       : null;
 

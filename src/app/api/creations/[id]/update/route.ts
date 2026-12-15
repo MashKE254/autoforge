@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../auth/[...nextauth]/route';
 import { prisma } from '@/lib/prisma';
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '@/lib/ai/claude';
 
 /**
  * POST /api/creations/[id]/update
@@ -111,11 +111,6 @@ export async function POST(
       );
     }
 
-    // Get Anthropic client
-    const client = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
-    });
-
     // Build context from existing files
     const filesContext = creation.files
       .slice(0, 10) // Limit to first 10 files to avoid token limits
@@ -155,20 +150,14 @@ IMPORTANT:
 
     console.log(`[AI UPDATE] Calling Anthropic to analyze changes...`);
 
-    const aiResponse = await client.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 4000,
-      messages: [
-        {
-          role: 'user',
-          content: systemPrompt,
-        },
-      ],
+    const aiResponse = await generateText({
+      tier: 'generation',
+      effort: 'medium',
+      maxTokens: 32000,
+      prompt: systemPrompt,
     });
 
-    const responseText = aiResponse.content[0].type === 'text'
-      ? aiResponse.content[0].text
-      : '';
+    const responseText = aiResponse.text;
 
     console.log(`[AI UPDATE] AI response received`);
 
@@ -274,7 +263,7 @@ IMPORTANT:
         data: {
           generationJobId: creationId,
           status: 'PENDING',
-          url: creation.managedApp?.deploymentUrl ||
+          deploymentUrl: creation.managedApp?.deploymentUrl ||
                creation.managedProject?.vercelUrl ||
                creation.publishedApps[0]?.deploymentUrl ||
                null,

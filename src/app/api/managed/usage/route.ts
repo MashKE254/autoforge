@@ -102,7 +102,7 @@ export async function GET(request: NextRequest) {
       currentMonth: summary,
       historical: historicalUsage,
       subscription: {
-        tier: user.subscription?.tier,
+        tier: user.subscription?.plan,
         status: user.subscription?.status,
       },
     });

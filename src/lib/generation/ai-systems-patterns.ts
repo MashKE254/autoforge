@@ -75,15 +75,13 @@ export async function sendMessage(conversationId: string, message: string) {
 
     // Call Anthropic API
     const response = await anthropic.messages.create({
-      model: conversation?.model || 'claude-sonnet-4-20250514',
+      model: conversation?.model || 'claude-sonnet-5-5',
       max_tokens: 4096,
       system: conversation?.system_prompt || 'You are a helpful AI assistant.',
       messages: conversationHistory,
     });
 
-    const assistantMessage = response.content[0].type === 'text'
-      ? response.content[0].text
-      : '';
+    const assistantMessage = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
 
     // Save assistant message
     await supabase.from('messages').insert({
@@ -165,7 +163,7 @@ export async function POST(request: Request) {
       async start(controller) {
         try {
           const anthropicStream = await anthropic.messages.stream({
-            model: 'claude-sonnet-4-20250514',
+            model: 'claude-sonnet-5-5',
             max_tokens: 4096,
             system: systemPrompt || 'You are a helpful AI assistant.',
             messages: conversationHistory,
@@ -344,7 +342,7 @@ create table conversations (
   user_id text not null,
   title text not null,
   system_prompt text default 'You are a helpful AI assistant.',
-  model text default 'claude-sonnet-4-20250514',
+  model text default 'claude-sonnet-5-5',
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -449,7 +447,7 @@ export async function sendMessageWithImage(
   mimeType: string
 ) {
   const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
+    model: 'claude-sonnet-5-5',
     max_tokens: 4096,
     messages: [
       {
@@ -510,7 +508,7 @@ export async function sendMessageWithRAG(conversationId: string, message: string
 
   // Send to AI
   const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
+    model: 'claude-sonnet-5-5',
     max_tokens: 4096,
     system: systemPrompt,
     messages: [{ role: 'user', content: message }],
@@ -809,12 +807,12 @@ async function executeAITask(config: any, context: any) {
   const prompt = interpolate(config.prompt, context);
 
   const response = await anthropic.messages.create({
-    model: config.model || 'claude-sonnet-4-20250514',
+    model: config.model || 'claude-sonnet-5-5',
     max_tokens: config.max_tokens || 1024,
     messages: [{ role: 'user', content: prompt }],
   });
 
-  const text = response.content[0].type === 'text' ? response.content[0].text : '';
+  const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
 
   return {
     response: text,
@@ -1056,15 +1054,14 @@ export class DiscordBot {
 
       // Call AI
       const response = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-5-5',
         max_tokens: 1024,
         system: 'You are a helpful Discord bot assistant. Be concise and friendly.',
         messages: history,
       });
 
-      const aiResponse = response.content[0].type === 'text'
-        ? response.content[0].text
-        : 'Sorry, I could not generate a response.';
+      const aiResponse = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('') ||
+        'Sorry, I could not generate a response.';
 
       // Add assistant message to history
       history.push({
@@ -1188,15 +1185,14 @@ export class SlackBot {
       }
 
       const response = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-5-5',
         max_tokens: 1024,
         system: 'You are a helpful Slack assistant. Be professional and concise.',
         messages: history,
       });
 
-      const aiResponse = response.content[0].type === 'text'
-        ? response.content[0].text
-        : 'Sorry, I could not generate a response.';
+      const aiResponse = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('') ||
+        'Sorry, I could not generate a response.';
 
       history.push({
         role: 'assistant',
@@ -1280,15 +1276,14 @@ export class TelegramBot {
       await ctx.sendChatAction('typing');
 
       const response = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-5-5',
         max_tokens: 1024,
         system: 'You are a helpful Telegram bot assistant.',
         messages: history,
       });
 
-      const aiResponse = response.content[0].type === 'text'
-        ? response.content[0].text
-        : 'Sorry, I could not generate a response.';
+      const aiResponse = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('') ||
+        'Sorry, I could not generate a response.';
 
       history.push({
         role: 'assistant',
@@ -1371,7 +1366,7 @@ export class AutonomousAgent {
 
     for (let i = 0; i < maxIterations; i++) {
       const response = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-5-5',
         max_tokens: 4096,
         tools: this.tools.map(t => ({
           name: t.name,

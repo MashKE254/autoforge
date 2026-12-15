@@ -13,7 +13,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '@/lib/ai/claude';
 import { getServerSession } from 'next-auth';
 
 // ============================================================================
@@ -222,10 +222,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const client = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
-    });
-
     // Build prompt with optional preferences
     let userPrompt = `Recommend software solutions for this professional:
 
@@ -258,21 +254,15 @@ Focus on:
 
 Return valid JSON only.`;
     
-    const response = await client.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 6000,
-      temperature: 0.7,
+    const response = await generateText({
+      tier: 'generation',
+      effort: 'low',
+      maxTokens: 16000,
       system: RECOMMENDER_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: userPrompt }],
+      prompt: userPrompt,
     });
-    
-    // Extract and parse response
-    const textContent = response.content.find(c => c.type === 'text');
-    if (!textContent || textContent.type !== 'text') {
-      throw new Error('No response from Claude');
-    }
-    
-    let jsonText = textContent.text.trim();
+
+    let jsonText = response.text.trim();
     if (jsonText.startsWith('```json')) jsonText = jsonText.slice(7);
     if (jsonText.startsWith('```')) jsonText = jsonText.slice(3);
     if (jsonText.endsWith('```')) jsonText = jsonText.slice(0, -3);

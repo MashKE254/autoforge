@@ -757,6 +757,9 @@ model GenerationJob {
   // Screenshot/thumbnail for visual preview
   thumbnailUrl          String?
 
+  // Measured quality checks (src/lib/generation/quality-report.ts)
+  qualityReport         Json?
+
   // NEW: Generation mode (Personal Tool vs SaaS)
   generationMode        GenerationMode        @default(PERSONAL)
   parentJobId           String?               // For SaaS upgrades, points to original personal tool

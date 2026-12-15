@@ -380,7 +380,7 @@ export async function getManagedAppDetails(appId: string) {
   // Get plan limits
   const planLimits = app.user.subscription
     ? await prisma.planLimits.findUnique({
-        where: { plan: app.user.subscription.tier },
+        where: { plan: app.user.subscription.plan },
       })
     : null;
 

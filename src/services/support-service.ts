@@ -13,11 +13,12 @@
  */
 
 import { prisma } from '@/lib/prisma';
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '@/lib/ai/claude';
 import { Resend } from 'resend';
+import { lazySingleton } from '@/lib/lazy-singleton';
 
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
-const resend = new Resend(process.env.RESEND_API_KEY);
+// Built on first use: Resend throws without an API key, which broke `next build`.
+const resend = lazySingleton(() => new Resend(process.env.RESEND_API_KEY));
 
 // ============================================================================
 // TYPES
@@ -121,9 +122,10 @@ export class SupportService {
     description: string,
     category: string
   ): Promise<AITriageResult> {
-    const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 2048,
+    const message = await generateText({
+      tier: 'fast',
+      effort: 'low',
+      maxTokens: 8000,
       messages: [
         {
           role: 'user',
@@ -157,10 +159,7 @@ Output JSON:
       ],
     });
 
-    const response = message.content[0];
-    if (response.type !== 'text') {
-      throw new Error('Invalid AI response');
-    }
+    const response = { text: message.text };
 
     const jsonMatch = response.text.match(/```json\n([\s\S]+?)\n```/) || response.text.match(/\{[\s\S]+\}/);
     if (!jsonMatch) {

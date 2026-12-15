@@ -418,10 +418,8 @@ async function getAppBySlug(slug: string) {
     return null;
   }
 
-  // Parse features from description or metadata
-  const features = app.featuresJson
-    ? JSON.parse(app.featuresJson)
-    : [
+  // PublishedApp has no per-app feature list yet; show the platform defaults
+  const features = [
         'Full source code access',
         'Regular updates included',
         'Priority support',
@@ -436,7 +434,7 @@ async function getAppBySlug(slug: string) {
     slug: app.slug,
     description: app.description,
     logoUrl: app.logoUrl,
-    previewImageUrl: app.screenshotUrls?.[0],
+    previewImageUrl: app.logoUrl,
     deploymentUrl: app.deploymentUrl,
     pricingModel: app.pricingModel,
     monthlyPrice: app.monthlyPrice || 0,

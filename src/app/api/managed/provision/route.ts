@@ -131,13 +131,13 @@ export async function POST(request: NextRequest) {
     });
 
     const planLimits = await prisma.planLimits.findUnique({
-      where: { plan: user.subscription.tier },
+      where: { plan: user.subscription.plan },
     });
 
     if (planLimits && currentApps >= planLimits.maxApps) {
       return NextResponse.json(
         {
-          error: `App limit reached (${planLimits.maxApps} apps on ${user.subscription.tier} plan)`,
+          error: `App limit reached (${planLimits.maxApps} apps on ${user.subscription.plan} plan)`,
           upgrade_url: '/pricing',
         },
         { status: 403 }

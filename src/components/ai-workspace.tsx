@@ -32,6 +32,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Terminal,
+  ClipboardCheck,
   RefreshCw,
   ExternalLink,
   FolderTree,
@@ -46,6 +47,8 @@ import {
   Shield,
   Globe,
 } from 'lucide-react';
+import QualityReportPanel from './quality-report-panel';
+import type { QualityReport } from '@/lib/generation/quality-report';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { WebContainer } from '@webcontainer/api';
@@ -78,6 +81,7 @@ interface AIWorkspaceProps {
   jobId: string;
   initialFiles?: InitialFile[];
   generationMode?: 'PREVIEW' | 'PERSONAL' | 'SAAS' | 'SAAS_UPGRADE';
+  qualityReport?: QualityReport | null;
 }
 
 interface Message {
@@ -864,6 +868,7 @@ export default function AIWorkspace({
   jobId,
   initialFiles,
   generationMode = 'SAAS',
+  qualityReport = null,
 }: AIWorkspaceProps) {
   // Parse initial files
   const initialFileNodes =
@@ -892,7 +897,7 @@ export default function AIWorkspace({
   // STATE
   // =========================================================================
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<'preview' | 'code' | 'terminal'>('preview');
+  const [activeTab, setActiveTab] = useState<'preview' | 'code' | 'terminal' | 'quality'>('preview');
   const [files, setFiles] = useState<FileNode[]>(initialFileNodes);
   const [selectedFile, setSelectedFile] = useState<FileNode | null>(
     initialFileNodes.find((f) => f.path === 'app/page.tsx') || initialFileNodes[0] || null
@@ -1210,11 +1215,11 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
       addTerminalOutput('✅ Production generation started!');
       addTerminalOutput(`🔗 Job ID: ${data.jobId}`);
       addTerminalOutput('');
-      addTerminalOutput('🔄 Redirecting to new workspace...');
+      addTerminalOutput('🔄 Redirecting to progress...');
 
       // Redirect to new workspace
       setTimeout(() => {
-        window.location.href = `/workspace/${data.jobId}`;
+        window.location.href = `/generate/progress/${data.jobId}`;
       }, 2000);
     } catch (error) {
       addTerminalOutput(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -1319,7 +1324,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
           {/* Tab Switcher */}
           <div className="flex items-center gap-1 bg-white/5 rounded-lg p-1">
-            {(['preview', 'code', 'terminal'] as const).map((tab) => (
+            {(['preview', 'code', 'terminal', 'quality'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -1332,6 +1337,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
                 {tab === 'preview' && <Eye className="w-3 h-3 inline mr-1" />}
                 {tab === 'code' && <Code className="w-3 h-3 inline mr-1" />}
                 {tab === 'terminal' && <Terminal className="w-3 h-3 inline mr-1" />}
+                {tab === 'quality' && <ClipboardCheck className="w-3 h-3 inline mr-1" />}
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
               </button>
             ))}
@@ -1585,6 +1591,9 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
               </div>
             </div>
           )}
+
+          {/* Quality Tab */}
+          {activeTab === 'quality' && <QualityReportPanel report={qualityReport} />}
 
           {/* Terminal Tab */}
           {activeTab === 'terminal' && (

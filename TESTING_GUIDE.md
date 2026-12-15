@@ -1,3 +1,5 @@
+> **Historical note.** This document predates the generation rewrite. Its quality scores (test coverage, WCAG, Lighthouse, grades) were never measured and have been removed from the product. See [HOW_IT_WORKS_NOW.md](./HOW_IT_WORKS_NOW.md) for the current flow.
+
 # 🧪 Testing Guide - Revolutionary Features
 
 This guide walks you through testing all the revolutionary features step by step from VSCode.
