@@ -12,6 +12,7 @@
  *   retried on a fallback model inside the same call.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import Anthropic from '@anthropic-ai/sdk';
 import type {
   BetaMessage,
@@ -40,11 +41,48 @@ const SERVER_FALLBACK_MODELS = new Set([
 
 let sharedClient: Anthropic | null = null;
 
+/** Client for a user's own API key, active inside withAnthropicKey(). */
+const scopedClient = new AsyncLocalStorage<Anthropic>();
+
+/**
+ * The client for the current call: the user's own key inside
+ * withAnthropicKey(), otherwise the platform key (ANTHROPIC_API_KEY).
+ */
 export function getAnthropicClient(): Anthropic {
+  const scoped = scopedClient.getStore();
+  if (scoped) return scoped;
   if (!sharedClient) {
     sharedClient = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   }
   return sharedClient;
+}
+
+/**
+ * Run `fn` with every Claude call inside it (however deep) billed to
+ * `apiKey`, a user's own Anthropic API key. Calls outside keep using the
+ * platform key, including ones running at the same time.
+ */
+export function withAnthropicKey<T>(apiKey: string, fn: () => Promise<T>): Promise<T> {
+  return scopedClient.run(new Anthropic({ apiKey }), fn);
+}
+
+/**
+ * A message for errors that mean a user's own key can't be used, or null
+ * for any other error. Accepts the error itself or its message: some
+ * generators catch errors and pass on only the message text, which for API
+ * errors holds the error type (e.g. `401 {"type":"error","error":
+ * {"type":"authentication_error",...}}`).
+ */
+export function userKeyErrorMessage(error: unknown): string | null {
+  const status = error instanceof Anthropic.APIError ? error.status : undefined;
+  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  if (status === 401 || status === 403 || /authentication_error|permission_error/.test(text)) {
+    return 'Your Anthropic API key was rejected. Update it in Settings.';
+  }
+  if (/credit balance/i.test(text)) {
+    return 'Your Anthropic account is out of credit. Add credit in the Anthropic Console or remove your key in Settings.';
+  }
+  return null;
 }
 
 export class ClaudeRefusalError extends Error {

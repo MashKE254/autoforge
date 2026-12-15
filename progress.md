@@ -28,7 +28,8 @@ Trigger.dev v4, deployed on Vercel (Hobby plan).
   5. `89243b4` Add progress.md handoff log
   6. `e27e764` Remove the unused `inngest` package (Vercel blocked the deploy over it)
   7. `a6792fa` Record the first successful Vercel deploy in progress.md
-  8. Fix Google/GitHub sign-in and sign-up (see "Sign-in" below)
+  8. `8cedacd` Fix Google/GitHub sign-in and sign-up (see "Sign-in" below)
+  9. Let users bring their own Anthropic API key (see section 5)
 
 **Two chats on one branch:** if another chat is still watching PR #48,
 don't push to `claude/nifty-euler-26k160` from a second chat at the same
@@ -108,6 +109,28 @@ Sign-up is the first sign-in; there is no separate form.
   NextAuth v4 uses the request's host, not `NEXTAUTH_URL`. Previews need
   their URL registered (Google allows several; GitHub needs a second OAuth
   app whose keys are set for the Preview environment only).
+
+### 5. Bring your own Anthropic API key
+- **What:** Settings → "Your Anthropic API Key". Generations and edits by a user
+  with a saved key run on that key and are billed to their Anthropic account.
+  Users without one use the platform key as before.
+- **How:** `withAnthropicKey()` in `src/lib/ai/claude.ts` (AsyncLocalStorage), so
+  none of the ~20 Claude call sites changed. Storage is in `src/lib/ai/user-key.ts`:
+  `IntegrationCredential` with `integrationId: "anthropic"`, encrypted, no migration.
+  The API is `src/app/api/user/anthropic-key/route.ts`, which checks a key with a
+  free `models.list` call before saving it.
+- **Rules:** a rejected or out-of-credit user key fails the job with that reason
+  and never falls back to the platform key. Recommendations and the
+  published-app AI proxy always use the platform key.
+- **Needs `ENCRYPTION_KEY`** on Vercel (Production and Preview); without it,
+  saving a key returns 503.
+- **Not offered: subscription login.** Users asked to use their Claude Code or Codex
+  subscription instead of a key. Anthropic doesn't allow third-party products to
+  offer Claude.ai login or subscription usage without approval; check OpenAI's
+  terms before building anything on ChatGPT login. It would also mean storing
+  users' login tokens.
+- Settings' fake OpenAI key field and the fake "Save Changes" for the display
+  name were removed: neither did anything.
 
 ### Review follow-ups (Codex, all fixed and resolved)
 - A failed Trigger.dev dispatch now marks the job `FAILED` instead of

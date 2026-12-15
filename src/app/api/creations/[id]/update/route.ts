@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../auth/[...nextauth]/route';
 import { prisma } from '@/lib/prisma';
-import { generateText } from '@/lib/ai/claude';
+import { generateText, userKeyErrorMessage, withAnthropicKey } from '@/lib/ai/claude';
+import { getUserAnthropicKey } from '@/lib/ai/user-key';
 
 /**
  * POST /api/creations/[id]/update
@@ -150,12 +151,23 @@ IMPORTANT:
 
     console.log(`[AI UPDATE] Calling Anthropic to analyze changes...`);
 
-    const aiResponse = await generateText({
-      tier: 'generation',
-      effort: 'medium',
-      maxTokens: 32000,
-      prompt: systemPrompt,
-    });
+    // Billed to the user's own Anthropic key if they saved one (Settings).
+    const userKey = await getUserAnthropicKey(userId);
+    const callClaude = () =>
+      generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
+        prompt: systemPrompt,
+      });
+    let aiResponse: Awaited<ReturnType<typeof generateText>>;
+    try {
+      aiResponse = userKey ? await withAnthropicKey(userKey, callClaude) : await callClaude();
+    } catch (error) {
+      const keyProblem = userKey ? userKeyErrorMessage(error) : null;
+      if (keyProblem) return NextResponse.json({ error: keyProblem }, { status: 402 });
+      throw error;
+    }
 
     const responseText = aiResponse.text;
 

@@ -60,6 +60,19 @@ Requests stream and set an explicit effort level. Requests on Sonnet 5.5 opt int
 server-side refusal fallback (`fallbacks: "default"`); a refusal that remains is raised
 as `ClaudeRefusalError`.
 
+### Users' own API keys
+A user can save their own Anthropic API key in Settings
+(`/api/user/anthropic-key`, stored encrypted with `ENCRYPTION_KEY` in
+`IntegrationCredential`). Generation jobs (`run-job.ts`) and creation edits then
+run inside `withAnthropicKey()`, so every Claude call in that work is billed to the
+user's key. If their key is rejected or out of credit, the job fails with that reason;
+it never falls back to the platform key. Everything else (recommendations, the
+published-app AI proxy) stays on `ANTHROPIC_API_KEY`.
+
+Logging in with a Claude or ChatGPT subscription (Claude Code, Codex) is not
+offered: Anthropic doesn't allow third-party products to offer Claude.ai login or
+subscription usage without approval.
+
 ## Quality report
 
 There is no 0-100 score or grade. The old ones were not measured: "test coverage" was
