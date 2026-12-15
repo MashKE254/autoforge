@@ -12,13 +12,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import Stripe from 'stripe';
+import { lazySingleton } from '@/lib/lazy-singleton';
 import { prisma } from '@/lib/prisma';
 import { generateMagicLink } from '@/lib/auth/magic-link';
 import { sendMagicLinkEmail } from '@/lib/email/magic-link';
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2025-11-17.clover',
-});
+// Built on first use, so the build doesn't need the key.
+const stripe = lazySingleton(
+  () => new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2025-11-17.clover' })
+);
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!;
 
