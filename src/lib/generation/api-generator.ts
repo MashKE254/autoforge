@@ -13,9 +13,8 @@
  * - Error handling
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { streamMessage, finishStream } from '../ai/claude';
 
-import { prisma } from '../prisma';
 import { GeneratedFile, GenerationResult, StreamCallbacks } from './bolt-generator';
 
 // ============================================================================
@@ -420,39 +419,24 @@ Start generating files now:`;
 // ============================================================================
 
 export class APIGenerator {
-  private client: Anthropic;
-  
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
   
   async generate(
     prompt: string,
-    jobId?: string,
     callbacks?: StreamCallbacks
   ): Promise<GenerationResult> {
     console.log('🔌 API Backend generation starting...');
     console.log(`   Prompt: "${prompt.slice(0, 100)}..."`);
     
     try {
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'RUNNING',
-            generationStartedAt: new Date(),
-          }
-        });
-      }
       
       callbacks?.onProgress?.('🔌 Generating API backend...');
       
       let responseText = '';
       
-      const stream = this.client.messages.stream({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 32000,
-        temperature: 0.7,
+      const stream = streamMessage({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 128000,
         system: API_SYSTEM_PROMPT,
         messages: [{
           role: 'user',
@@ -465,6 +449,9 @@ export class APIGenerator {
           responseText += event.delta.text;
         }
       }
+
+      // Throws ClaudeRefusalError if the model declined
+      await finishStream(stream);
       
       callbacks?.onProgress?.('📦 Parsing API files...');
       
@@ -477,42 +464,6 @@ export class APIGenerator {
         callbacks?.onFileComplete?.(f.path, f.content);
       });
       
-      if (jobId) {
-        await prisma.$transaction(
-          files.map((file: GeneratedFile) =>
-            prisma.generatedFile.upsert({
-              where: {
-                generationJobId_path: {
-                  generationJobId: jobId,
-                  path: file.path,
-                },
-              },
-              update: {
-                content: file.content,
-                language: file.language,
-                size: file.content.length,
-              },
-              create: {
-                generationJobId: jobId,
-                path: file.path,
-                content: file.content,
-                language: file.language,
-                size: file.content.length,
-              },
-            })
-          )
-        );
-        
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'COMPLETED',
-            generationCompletedAt: new Date(),
-            totalModules: files.length,
-            completedModules: files.length,
-          }
-        });
-      }
       
       callbacks?.onProgress?.('✅ API backend generated successfully!');
       
@@ -523,12 +474,6 @@ export class APIGenerator {
       console.error('❌ API generation failed:', errorMessage);
       callbacks?.onError?.(errorMessage);
       
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: { status: 'FAILED', errorLog: errorMessage },
-        });
-      }
       
       return { success: false, files: [], error: errorMessage };
     }

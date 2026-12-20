@@ -12,13 +12,7 @@ import { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { 
-  Check, 
-  Zap, 
-  Sparkles, 
-  ArrowRight,
-  Loader2 
-} from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 
 // Plan data
 const plans = [
@@ -85,7 +79,7 @@ export default function PricingPage() {
   const handleSubscribe = async (planId: string) => {
     if (!session) {
       // Redirect to login with return URL
-      router.push(`/login?callbackUrl=/pricing&plan=${planId}`);
+      router.push(`/login?callbackUrl=${encodeURIComponent(`/pricing?plan=${planId}`)}`);
       return;
     }
 
@@ -117,42 +111,37 @@ export default function PricingPage() {
   };
 
   return (
-    <div className="min-h-screen text-white">
+    <div className="min-h-screen text-ink">
       {/* Header */}
       <div className="pt-24 pb-16 px-4">
         <div className="max-w-4xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-400 text-sm mb-6">
-            <Sparkles className="w-4 h-4" />
-            <span>14-day free trial on all plans</span>
-          </div>
-          
-          <h1 className="text-4xl sm:text-5xl font-bold mb-4">
-            Simple, transparent pricing
+          <h1 className="text-5xl sm:text-6xl font-semibold tracking-[-0.045em] mb-5">
+            Pricing
           </h1>
-          <p className="text-xl text-gray-400 max-w-2xl mx-auto">
-            Start free, then pay as you grow. No hidden fees. Cancel anytime.
+          <p className="text-lg text-ink-3 max-w-xl mx-auto">
+            14-day free trial on every plan. Cancel anytime.
           </p>
 
           {/* Billing toggle */}
           <div className="flex items-center justify-center gap-4 mt-8">
-            <span className={isYearly ? 'text-gray-400' : 'text-white font-medium'}>
+            <span className={isYearly ? 'text-ink-3' : 'text-ink font-medium'}>
               Monthly
             </span>
             <button
               onClick={() => setIsYearly(!isYearly)}
               className={`relative w-14 h-8 rounded-full transition-colors ${
-                isYearly ? 'bg-violet-600' : 'bg-gray-700'
+                isYearly ? 'bg-ember' : 'bg-ink/15'
               }`}
             >
               <span
-                className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-transform ${
+                className={`absolute top-1 left-0 w-6 h-6 rounded-full bg-white shadow-md transition-transform duration-300 ${
                   isYearly ? 'translate-x-7' : 'translate-x-1'
                 }`}
               />
             </button>
-            <span className={!isYearly ? 'text-gray-400' : 'text-white font-medium'}>
+            <span className={!isYearly ? 'text-ink-3' : 'text-ink font-medium'}>
               Yearly
-              <span className="ml-2 text-xs text-green-400">Save 20%</span>
+              <span className="ml-2 text-xs text-mint">Save 20%</span>
             </span>
           </div>
         </div>
@@ -160,43 +149,38 @@ export default function PricingPage() {
 
       {/* Pricing cards */}
       <div className="max-w-7xl mx-auto px-4 pb-24">
-        <div className="grid md:grid-cols-3 gap-8">
+        <div className="grid md:grid-cols-3 gap-4">
           {plans.map((plan) => (
             <div
               key={plan.id}
-              className={`relative rounded-2xl p-8 ${
-                plan.popular
-                  ? 'bg-gradient-to-b from-violet-600/20 to-transparent border-2 border-violet-500/50'
-                  : 'bg-white/5 border border-white/10'
+              className={`relative rounded-xl bg-surface p-8 border ${
+                plan.popular ? 'border-ink' : 'border-line'
               }`}
             >
               {plan.popular && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2">
-                  <span className="px-4 py-1 rounded-full bg-violet-600 text-white text-sm font-medium">
-                    Most Popular
-                  </span>
-                </div>
+                <span className="absolute top-8 right-8 text-xs font-medium text-ember">
+                  Most popular
+                </span>
               )}
 
               <div className="mb-6">
-                <h3 className="text-2xl font-bold mb-2">{plan.name}</h3>
-                <p className="text-gray-400 text-sm">{plan.description}</p>
+                <h3 className="text-lg font-semibold mb-1">{plan.name}</h3>
+                <p className="text-ink-3 text-sm">{plan.description}</p>
               </div>
 
               <div className="mb-6">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-bold">
+                  <span className="text-5xl font-semibold tracking-tight">
                     ${isYearly ? Math.round(plan.yearlyPrice / 12) : plan.monthlyPrice}
                   </span>
-                  <span className="text-gray-400">/month</span>
+                  <span className="text-ink-3">/month</span>
                 </div>
                 {isYearly && (
-                  <p className="text-sm text-gray-400 mt-1">
+                  <p className="text-sm text-ink-3 mt-1">
                     ${plan.yearlyPrice} billed annually
                   </p>
                 )}
-                <div className="mt-2 inline-flex items-center gap-1 text-sm text-violet-400">
-                  <Zap className="w-3 h-3" />
+                <div className="mt-2 text-sm text-ink-3">
                   <span>{plan.platformFee}% platform fee</span>
                 </div>
               </div>
@@ -204,27 +188,23 @@ export default function PricingPage() {
               <button
                 onClick={() => handleSubscribe(plan.id)}
                 disabled={loadingPlan !== null}
-                className={`w-full py-3 px-4 rounded-lg font-semibold transition-all flex items-center justify-center gap-2 ${
+                className={`w-full h-10 px-4 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${
                   plan.popular
-                    ? 'bg-violet-600 hover:bg-violet-700 text-white'
-                    : 'bg-white/10 hover:bg-white/20 text-white'
+                    ? 'bg-ink hover:bg-ink/85 text-canvas'
+                    : 'bg-surface-2 hover:bg-ink/10 text-ink'
                 } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 {loadingPlan === plan.id ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
                 ) : (
-                  <>
-                    Get Started
-                    <ArrowRight className="w-4 h-4" />
-                  </>
+                  'Get started'
                 )}
               </button>
 
-              <ul className="mt-8 space-y-3">
+              <ul className="mt-8 space-y-2.5 border-t border-line pt-6">
                 {plan.features.map((feature, i) => (
                   <li key={i} className="flex items-start gap-3 text-sm">
-                    <Check className="w-5 h-5 text-green-400 flex-shrink-0 mt-0.5" />
-                    <span className="text-gray-300">{feature}</span>
+                    <span className="text-ink-2">{feature}</span>
                   </li>
                 ))}
               </ul>
@@ -234,34 +214,33 @@ export default function PricingPage() {
 
         {/* Enterprise */}
         <div className="mt-12 text-center">
-          <p className="text-gray-400 mb-4">
+          <p className="text-ink-3 mb-4">
             Need more? Looking for custom solutions?
           </p>
           <Link
             href="/contact"
-            className="inline-flex items-center gap-2 text-violet-400 hover:text-violet-300"
+            className="inline-flex items-center gap-2 text-ember hover:text-ember/85"
           >
             Contact us for Enterprise pricing
-            <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
         {/* FAQ teaser */}
         <div className="mt-24 text-center">
           <h2 className="text-2xl font-bold mb-4">Questions?</h2>
-          <p className="text-gray-400 mb-6">
+          <p className="text-ink-3 mb-6">
             Check out our FAQ or reach out to our support team.
           </p>
           <div className="flex items-center justify-center gap-4">
             <Link
               href="/faq"
-              className="px-6 py-3 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+              className="px-6 py-3 rounded-lg bg-surface-2 hover:bg-ink/10 transition-colors"
             >
               View FAQ
             </Link>
             <Link
               href="/contact"
-              className="px-6 py-3 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+              className="px-6 py-3 rounded-lg bg-surface-2 hover:bg-ink/10 transition-colors"
             >
               Contact Support
             </Link>

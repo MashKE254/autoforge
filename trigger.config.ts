@@ -1,4 +1,4 @@
-import { defineConfig } from "@trigger.dev/sdk/v3";
+import { defineConfig } from "@trigger.dev/sdk";
 
 export default defineConfig({
   // Your project ID from Trigger.dev dashboard
@@ -11,7 +11,7 @@ export default defineConfig({
   runtime: "node",
   
   // Logging level (use "debug" for troubleshooting)
-  logLevel: "debug",
+  logLevel: "info",
   
   // Retry configuration
   retries: {
@@ -24,6 +24,6 @@ export default defineConfig({
     },
   },
   
-  // Maximum duration for jobs (5 minutes)
+  // Default maximum run duration in seconds; generate-app sets its own.
   maxDuration: 300,
 });

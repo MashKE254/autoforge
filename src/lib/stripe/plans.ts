@@ -14,7 +14,7 @@ import { PlanTier } from '@prisma/client';
 // =============================================================================
 
 export interface PlanConfig {
-  id: PlanTier;
+  id: PaidPlanTier;
   name: string;
   description: string;
   
@@ -38,7 +38,10 @@ export interface PlanConfig {
   badge?: string;
 }
 
-export const PLANS: Record<PlanTier, PlanConfig> = {
+/** Tiers that have a Stripe price. FREE has none. */
+export type PaidPlanTier = Exclude<PlanTier, 'FREE'>;
+
+export const PLANS: Record<PaidPlanTier, PlanConfig> = {
   STARTER: {
     id: 'STARTER',
     name: 'Starter',
@@ -152,15 +155,28 @@ export const PLANS: Record<PlanTier, PlanConfig> = {
 /**
  * Get plan by ID
  */
-export function getPlan(planId: PlanTier): PlanConfig {
+export function getPlan(planId: PaidPlanTier): PlanConfig {
   return PLANS[planId];
+}
+
+/**
+ * Limits for accounts without a paid plan (schema: "1 app"). They pay the
+ * Starter fee, the highest of the paid tiers.
+ */
+const FREE_TIER = {
+  maxPublishedApps: 1,
+  platformFeePercent: PLANS.STARTER.platformFeePercent,
+};
+
+function limitsFor(planId: PlanTier): { maxPublishedApps: number; platformFeePercent: number } {
+  return planId === 'FREE' ? FREE_TIER : PLANS[planId];
 }
 
 /**
  * Get platform fee percentage for a plan
  */
 export function getPlatformFeePercent(planId: PlanTier): number {
-  return PLANS[planId].platformFeePercent;
+  return limitsFor(planId).platformFeePercent;
 }
 
 /**
@@ -170,7 +186,7 @@ export function canPublishMoreApps(
   planId: PlanTier, 
   currentAppCount: number
 ): boolean {
-  const maxApps = PLANS[planId].maxPublishedApps;
+  const maxApps = limitsFor(planId).maxPublishedApps;
   if (maxApps === -1) return true;  // Unlimited
   return currentAppCount < maxApps;
 }

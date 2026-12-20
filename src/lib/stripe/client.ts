@@ -8,18 +8,23 @@
  */
 
 import Stripe from 'stripe';
+import { lazySingleton } from '@/lib/lazy-singleton';
 
 // =============================================================================
 // STRIPE CLIENT INSTANCE
 // =============================================================================
 
-const STRIPE_KEY = process.env.STRIPE_SECRET_KEY;
-
-if (!STRIPE_KEY) {
-  throw new Error('STRIPE_SECRET_KEY is required for payment processing');
+function requireStripeKey(): string {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) {
+    throw new Error('STRIPE_SECRET_KEY is required for payment processing');
+  }
+  return key;
 }
 
-export const stripe = new Stripe(STRIPE_KEY, {
+// Built on first use, so builds and imports work without the key; a payment
+// call without it still fails with the error above.
+export const stripe = lazySingleton(() => new Stripe(requireStripeKey(), {
   apiVersion: '2025-11-17.clover', // Use latest stable API version
   typescript: true,
   appInfo: {
@@ -27,7 +32,7 @@ export const stripe = new Stripe(STRIPE_KEY, {
     version: '1.0.0',
     url: 'https://autoforge.ai',
   },
-});
+}));
 
 // =============================================================================
 // HELPER FUNCTIONS

@@ -12,7 +12,7 @@
  * - OWASP Top 10 compliance
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 import { GeneratedFile } from '../bolt-generator';
 
 export interface SecurityIssue {
@@ -27,8 +27,6 @@ export interface SecurityIssue {
 
 export interface SecurityReport {
   issues: SecurityIssue[];
-  score: number; // 0-100
-  passesOWASP: boolean;
   fixedFiles: GeneratedFile[];
 }
 
@@ -64,14 +62,6 @@ Output JSON:
 }`;
 
 export class SecurityAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY required');
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   async scan(files: GeneratedFile[]): Promise<SecurityReport> {
     const issues: SecurityIssue[] = [];
     const fixedFiles: GeneratedFile[] = [];
@@ -89,23 +79,18 @@ export class SecurityAgent {
       }
     }
 
-    const criticalIssues = issues.filter(i => i.severity === 'critical').length;
-    const highIssues = issues.filter(i => i.severity === 'high').length;
-    const score = Math.max(0, 100 - (criticalIssues * 20 + highIssues * 10));
-
     return {
       issues,
-      score,
-      passesOWASP: score >= 90 && criticalIssues === 0,
       fixedFiles,
     };
   }
 
   private async scanFile(file: GeneratedFile): Promise<SecurityIssue[]> {
     try {
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 4096,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'low',
+        maxTokens: 16000,
         messages: [
           {
             role: 'user',
@@ -114,7 +99,7 @@ export class SecurityAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return [];
 
       const jsonMatch = response.text.match(/```json\n([\s\S]+?)\n```/) || response.text.match(/\{[\s\S]+\}/);
@@ -134,9 +119,10 @@ export class SecurityAgent {
         `${idx + 1}. [${i.severity.toUpperCase()}] ${i.description}\n   Fix: ${i.fix}`
       ).join('\n\n');
 
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8192,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
         messages: [
           {
             role: 'user',
@@ -145,7 +131,7 @@ export class SecurityAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return null;
 
       let fixed = response.text;

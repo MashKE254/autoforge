@@ -1,18 +1,18 @@
 /**
  * MULTI-AGENT ORCHESTRATOR
  *
- * The revolutionary system that coordinates 9 specialized AI agents working together:
- * 1. ArchitectAgent - Designs app structure
- * 2. BoltGenerator - Generates initial code (from existing system)
- * 3. TestAgent - Generates comprehensive tests
- * 4. AccessibilityAgent - Ensures WCAG 2.1 AA compliance
- * 5. TypeSafetyAgent - Adds tRPC and end-to-end type safety
- * 6. SecurityAgent - Scans and fixes vulnerabilities
- * 7. PerformanceAgent - Optimizes for speed
- * 8. CodeReviewAgent - Reviews code quality
- * 9. DocumentationAgent - Generates docs
+ * Runs specialized agents over a generated app:
+ * 1. ArchitectAgent designs the structure
+ * 2. BoltGenerator writes the initial code
+ * 3. AccessibilityAgent -> SecurityAgent -> PerformanceAgent edit files,
+ *    one after another so no agent overwrites another's edits. TestAgent
+ *    and TypeSafetyAgent add new files alongside them.
+ * 4. CodeReviewAgent and CompletenessAgent report findings
+ * 5. DocumentationAgent writes docs
  *
- * This is the GAME CHANGER that makes AutoForge undeniably better than competitors.
+ * The agents' findings are summarized in `aiReview`. They are what the
+ * models reported, not verified results; measured checks are added by
+ * buildQualityReport (src/lib/generation/quality-report.ts).
  */
 
 import { GeneratedFile, GenerationResult, StreamCallbacks } from '../bolt-generator';
@@ -26,6 +26,12 @@ import { codeReviewAgent } from '../agents/code-review-agent';
 import { documentationAgent } from '../agents/documentation-agent';
 import { completenessAgent } from '../agents/completeness-agent';
 import { boltGenerator } from '../bolt-generator';
+import {
+  AI_REVIEW_NOTE,
+  AiReviewSummary,
+  countBySeverity,
+  countChangedFiles,
+} from '../quality-report';
 
 // ============================================================================
 // TYPES
@@ -33,18 +39,7 @@ import { boltGenerator } from '../bolt-generator';
 
 export interface MultiAgentResult extends GenerationResult {
   architecture?: ArchitectureDesign;
-  qualityMetrics: {
-    testCoverage: number;
-    accessibilityScore: number;
-    typeSafetyScore: number;
-    securityScore: number;
-    performanceScore: number;
-    codeQualityScore: number;
-    completenessScore: number;
-    overallScore: number;
-    grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
-    productionReady: boolean;
-  };
+  aiReview: AiReviewSummary | null;
   agentReports: {
     architecture?: string;
     testing?: string;
@@ -63,8 +58,12 @@ export interface OrchestrationPhase {
   agent: string;
   status: 'pending' | 'running' | 'completed' | 'failed';
   duration?: number;
-  result?: any;
 }
+
+type OrchestratorCallbacks = StreamCallbacks & {
+  onPhaseStart?: (phase: string, agent: string) => void;
+  onPhaseComplete?: (phase: string, duration: number) => void;
+};
 
 // ============================================================================
 // MULTI-AGENT ORCHESTRATOR
@@ -73,301 +72,142 @@ export interface OrchestrationPhase {
 export class MultiAgentOrchestrator {
   private phases: OrchestrationPhase[] = [];
 
-  /**
-   * Generate application using all specialized agents in coordinated phases
-   */
   async generate(
     prompt: string,
-    jobId?: string,
-    callbacks?: StreamCallbacks & {
-      onPhaseStart?: (phase: string, agent: string) => void;
-      onPhaseComplete?: (phase: string, duration: number) => void;
-      onQualityMetrics?: (metrics: any) => void;
-    }
+    callbacks?: OrchestratorCallbacks,
+    options: { singleUser?: boolean } = {}
   ): Promise<MultiAgentResult> {
-    callbacks?.onProgress?.('🚀 Initializing Multi-Agent Orchestrator...');
-
+    callbacks?.onProgress?.('🚀 Starting multi-agent generation...');
     this.phases = this.initializePhases();
 
     try {
-      // ====================================================================
-      // PHASE 1: ARCHITECTURE DESIGN
-      // ====================================================================
-      const architecture = await this.executePhase(
-        'Architecture Design',
-        'ArchitectAgent',
-        async () => {
-          callbacks?.onProgress?.('🏗️  ArchitectAgent designing application architecture...');
-          return await architectAgent.design(prompt);
-        },
-        callbacks
-      );
+      // PHASE 1: ARCHITECTURE
+      const architecture = await this.executePhase('Architecture Design', 'ArchitectAgent', () => {
+        callbacks?.onProgress?.('🏗️  ArchitectAgent designing application architecture...');
+        return architectAgent.design(prompt);
+      }, callbacks);
+      callbacks?.onProgress?.(`✅ Architecture: ${architecture.techStack.framework} + ${architecture.techStack.database}`);
 
-      callbacks?.onProgress?.(`✅ Architecture designed: ${architecture.techStack.framework} + ${architecture.techStack.database}`);
-
-      // ====================================================================
-      // PHASE 2: CODE GENERATION (Parallel)
-      // ====================================================================
-      callbacks?.onProgress?.('⚡ Generating initial codebase...');
-
-      const initialCode = await this.executePhase(
-        'Code Generation',
-        'BoltGenerator',
-        async () => {
-          return await boltGenerator.generate(prompt, jobId, {
-            onProgress: (msg) => callbacks?.onProgress?.(`  → ${msg}`),
-          });
-        },
-        callbacks
-      );
+      // PHASE 2: CODE GENERATION
+      const initialCode = await this.executePhase('Code Generation', 'BoltGenerator', () =>
+        boltGenerator.generate(
+          prompt,
+          { onProgress: (msg) => callbacks?.onProgress?.(`  → ${msg}`) },
+          { singleUser: options.singleUser }
+        ), callbacks);
 
       if (!initialCode.success) {
         throw new Error(initialCode.error || 'Code generation failed');
       }
+      const baseFiles = initialCode.files;
+      callbacks?.onProgress?.(`✅ Generated ${baseFiles.length} initial files`);
 
-      callbacks?.onProgress?.(`✅ Generated ${initialCode.files.length} initial files`);
+      // PHASE 3: ENHANCEMENT
+      // Agents that rewrite existing files run in sequence on the latest
+      // files; agents that only add new files run alongside them.
+      callbacks?.onProgress?.('🔧 Running enhancement agents...');
 
-      let enhancedFiles = [...initialCode.files];
+      const editChain = async () => {
+        const a11y = await this.executePhase('Accessibility Enhancement', 'AccessibilityAgent', () =>
+          accessibilityAgent.enhanceAccessibility(baseFiles, {
+            onProgress: (msg) => callbacks?.onProgress?.(`    ${msg}`),
+          }), callbacks);
+        const afterA11y = this.mergeFiles(baseFiles, a11y.enhancedFiles);
 
-      // ====================================================================
-      // PHASE 3: QUALITY ENHANCEMENT (Parallel)
-      // ====================================================================
-      callbacks?.onProgress?.('🔧 Running quality enhancement agents in parallel...');
+        const security = await this.executePhase('Security Scanning', 'SecurityAgent', () =>
+          securityAgent.scan(afterA11y), callbacks);
+        const afterSecurity = this.mergeFiles(afterA11y, security.fixedFiles);
 
-      const [testResult, accessibilityResult, typeSafetyResult, securityResult, performanceResult] =
-        await Promise.all([
-          // Test Generation
-          this.executePhase(
-            'Test Generation',
-            'TestAgent',
-            async () => {
-              callbacks?.onProgress?.('  → TestAgent generating comprehensive tests...');
-              return await testAgent.generateTests(enhancedFiles, {
-                onProgress: (msg) => callbacks?.onProgress?.(`    ${msg}`),
-              });
-            },
-            callbacks
-          ),
+        const performance = await this.executePhase('Performance Optimization', 'PerformanceAgent', () =>
+          performanceAgent.optimize(afterSecurity), callbacks);
+        const afterPerformance = this.mergeFiles(afterSecurity, performance.optimizedFiles);
 
-          // Accessibility Enhancement
-          this.executePhase(
-            'Accessibility Enhancement',
-            'AccessibilityAgent',
-            async () => {
-              callbacks?.onProgress?.('  → AccessibilityAgent ensuring WCAG 2.1 AA...');
-              return await accessibilityAgent.enhanceAccessibility(enhancedFiles, {
-                onProgress: (msg) => callbacks?.onProgress?.(`    ${msg}`),
-              });
-            },
-            callbacks
-          ),
+        return { a11y, afterA11y, security, afterSecurity, performance, files: afterPerformance };
+      };
 
-          // Type Safety Enhancement
-          this.executePhase(
-            'Type Safety Enhancement',
-            'TypeSafetyAgent',
-            async () => {
-              callbacks?.onProgress?.('  → TypeSafetyAgent adding end-to-end type safety...');
-              return await typeSafetyAgent.enhanceTypeSafety(enhancedFiles, {
-                onProgress: (msg) => callbacks?.onProgress?.(`    ${msg}`),
-              });
-            },
-            callbacks
-          ),
+      const [edits, testResult, typeSafetyResult] = await Promise.all([
+        editChain(),
+        this.executePhase('Test Generation', 'TestAgent', () =>
+          testAgent.generateTests(baseFiles, {
+            onProgress: (msg) => callbacks?.onProgress?.(`    ${msg}`),
+          }), callbacks),
+        this.executePhase('Type Safety Enhancement', 'TypeSafetyAgent', () =>
+          typeSafetyAgent.enhanceTypeSafety(baseFiles, {
+            onProgress: (msg) => callbacks?.onProgress?.(`    ${msg}`),
+          }), callbacks),
+      ]);
 
-          // Security Scanning
-          this.executePhase(
-            'Security Scanning',
-            'SecurityAgent',
-            async () => {
-              callbacks?.onProgress?.('  → SecurityAgent scanning for vulnerabilities...');
-              return await securityAgent.scan(enhancedFiles);
-            },
-            callbacks
-          ),
+      let files = this.mergeFiles(edits.files, [
+        ...testResult.testFiles,
+        ...typeSafetyResult.tRPCRouters,
+        ...typeSafetyResult.zodSchemas,
+        ...typeSafetyResult.configFiles,
+      ]);
 
-          // Performance Optimization
-          this.executePhase(
-            'Performance Optimization',
-            'PerformanceAgent',
-            async () => {
-              callbacks?.onProgress?.('  → PerformanceAgent optimizing for speed...');
-              return await performanceAgent.optimize(enhancedFiles);
-            },
-            callbacks
-          ),
-        ]);
+      // PHASE 4: REVIEW (reports only, no edits)
+      const codeReview = await this.executePhase('Code Review', 'CodeReviewAgent', () => {
+        callbacks?.onProgress?.('📝 CodeReviewAgent reviewing code...');
+        return codeReviewAgent.review(files);
+      }, callbacks);
 
-      // Merge all enhancements
-      callbacks?.onProgress?.('🔀 Merging enhancements from all agents...');
-
-      // Add test files
-      enhancedFiles.push(...testResult.testFiles);
-      callbacks?.onProgress?.(`  ✓ Added ${testResult.testFiles.length} test files`);
-
-      // Replace with accessibility-enhanced files
-      enhancedFiles = this.mergeFiles(enhancedFiles, accessibilityResult.enhancedFiles);
-      callbacks?.onProgress?.(`  ✓ Enhanced ${accessibilityResult.reports.length} files for accessibility`);
-
-      // Add type safety files (tRPC routers, Zod schemas)
-      enhancedFiles.push(...typeSafetyResult.tRPCRouters);
-      enhancedFiles.push(...typeSafetyResult.zodSchemas);
-      enhancedFiles.push(...typeSafetyResult.configFiles);
-      callbacks?.onProgress?.(`  ✓ Added ${typeSafetyResult.tRPCRouters.length} tRPC routers`);
-
-      // Replace with security-fixed files
-      if (securityResult.fixedFiles.length > 0) {
-        enhancedFiles = this.mergeFiles(enhancedFiles, securityResult.fixedFiles);
-        callbacks?.onProgress?.(`  ✓ Fixed ${securityResult.issues.length} security issues`);
-      }
-
-      // Replace with performance-optimized files
-      enhancedFiles = this.mergeFiles(enhancedFiles, performanceResult.optimizedFiles);
-      callbacks?.onProgress?.(`  ✓ Applied ${performanceResult.optimizations.length} performance optimizations`);
-
-      // ====================================================================
-      // PHASE 4: CODE REVIEW
-      // ====================================================================
-      const codeReview = await this.executePhase(
-        'Code Review',
-        'CodeReviewAgent',
-        async () => {
-          callbacks?.onProgress?.('📝 CodeReviewAgent reviewing code quality...');
-          return await codeReviewAgent.review(enhancedFiles);
-        },
-        callbacks
-      );
-
-      callbacks?.onProgress?.(`✅ Code Review: ${codeReview.grade} (${codeReview.score}/100)`);
-
-      // ====================================================================
       // PHASE 5: DOCUMENTATION
-      // ====================================================================
-      const docs = await this.executePhase(
-        'Documentation',
-        'DocumentationAgent',
-        async () => {
-          callbacks?.onProgress?.('📚 DocumentationAgent generating documentation...');
-          return await documentationAgent.generate(enhancedFiles, architecture);
+      const docs = await this.executePhase('Documentation', 'DocumentationAgent', () =>
+        documentationAgent.generate(files, architecture), callbacks);
+      files = this.mergeFiles(files, docs.files);
+
+      // PHASE 6: COMPLETENESS REVIEW
+      const completeness = await this.executePhase('Completeness Review', 'CompletenessAgent', () =>
+        completenessAgent.validate(files, {
+          onProgress: (msg) => callbacks?.onProgress?.(`   ${msg}`),
+        }), callbacks);
+
+      const aiReview: AiReviewSummary = {
+        note: AI_REVIEW_NOTE,
+        accessibility: {
+          findings: countBySeverity(edits.a11y.reports.flatMap((r) => r.issues)),
+          filesRewritten: countChangedFiles(baseFiles, edits.afterA11y),
         },
-        callbacks
-      );
-
-      enhancedFiles.push(...docs.files);
-      callbacks?.onProgress?.(`✅ Generated ${docs.files.length} documentation files`);
-
-      // ====================================================================
-      // PHASE 6: PRODUCTION COMPLETENESS VALIDATION (THE AUTOFORGE DIFFERENCE!)
-      // ====================================================================
-      const completenessReport = await this.executePhase(
-        'Completeness Validation',
-        'CompletenessAgent',
-        async () => {
-          callbacks?.onProgress?.('🔍 CompletenessAgent validating production completeness...');
-          callbacks?.onProgress?.('   → Scanning for TODOs, placeholders, and mock data...');
-          return await completenessAgent.validate(enhancedFiles, {
-            onProgress: (msg) => callbacks?.onProgress?.(`   ${msg}`),
-            onFileAnalyzed: (file, issues) => {
-              if (issues > 0) {
-                callbacks?.onProgress?.(`   ⚠️  ${file}: ${issues} issue(s) found`);
-              }
-            },
-          });
+        security: {
+          findings: countBySeverity(edits.security.issues),
+          filesRewritten: countChangedFiles(edits.afterA11y, edits.afterSecurity),
         },
-        callbacks
-      );
+        performance: {
+          suggestionsApplied: edits.performance.optimizations.length,
+          filesRewritten: countChangedFiles(edits.afterSecurity, edits.files),
+        },
+        codeReview: { findings: countBySeverity(codeReview.issues) },
+        completeness: { findings: countBySeverity(completeness.issues) },
+        typeSafety: {
+          routersAdded: typeSafetyResult.tRPCRouters.length,
+          schemasAdded: typeSafetyResult.zodSchemas.length,
+        },
+        tests: { testFilesAdded: testResult.testFiles.length },
+      };
 
-      callbacks?.onProgress?.(`✅ Completeness: ${completenessReport.score}/100 (${completenessReport.grade})`);
-
-      if (!completenessReport.passesProductionStandard) {
-        callbacks?.onProgress?.(`⚠️  WARNING: Code does NOT meet production standards!`);
-        callbacks?.onProgress?.(`   Found ${completenessReport.issues.length} issues that need fixing`);
-
-        // Log critical issues
-        const criticalIssues = completenessReport.issues.filter(i => i.severity === 'critical');
-        if (criticalIssues.length > 0) {
-          callbacks?.onProgress?.(`\n   CRITICAL ISSUES:`);
-          criticalIssues.slice(0, 5).forEach(issue => {
-            callbacks?.onProgress?.(`   - ${issue.file}: ${issue.description}`);
-          });
-        }
-      } else {
-        callbacks?.onProgress?.(`✅ Code is PRODUCTION-READY with minimal issues`);
-      }
-
-      // ====================================================================
-      // CALCULATE QUALITY METRICS
-      // ====================================================================
-      const qualityMetrics = this.calculateQualityMetrics({
-        testCoverage: testResult.coverage.overall,
-        accessibilityScore: accessibilityResult.overallScore,
-        typeSafetyScore: typeSafetyResult.typeSafetyScore,
-        securityScore: securityResult.score,
-        performanceScore: performanceResult.estimatedLighthouseScore,
-        codeQualityScore: codeReview.score,
-        completenessScore: completenessReport.score,
-        productionReady: completenessReport.passesProductionStandard,
-      });
-
-      callbacks?.onQualityMetrics?.(qualityMetrics);
-
-      // ====================================================================
-      // FINAL REPORT
-      // ====================================================================
-      callbacks?.onProgress?.('\n🎉 Multi-Agent Generation Complete!\n');
-      callbacks?.onProgress?.(`📊 Quality Metrics:`);
-      callbacks?.onProgress?.(`   Overall Score: ${qualityMetrics.overallScore}/100 (${qualityMetrics.grade})`);
-      callbacks?.onProgress?.(`   ${qualityMetrics.productionReady ? '✅ PRODUCTION-READY' : '⚠️  NEEDS WORK BEFORE PRODUCTION'}`);
-      callbacks?.onProgress?.(`\n   Individual Scores:`);
-      callbacks?.onProgress?.(`   ✓ Completeness: ${qualityMetrics.completenessScore}/100 ${qualityMetrics.completenessScore >= 90 ? '✅' : '⚠️'}`);
-      callbacks?.onProgress?.(`   ✓ Test Coverage: ${qualityMetrics.testCoverage}%`);
-      callbacks?.onProgress?.(`   ✓ Security: ${qualityMetrics.securityScore}/100`);
-      callbacks?.onProgress?.(`   ✓ Accessibility: ${qualityMetrics.accessibilityScore}/100`);
-      callbacks?.onProgress?.(`   ✓ Type Safety: ${qualityMetrics.typeSafetyScore}/100`);
-      callbacks?.onProgress?.(`   ✓ Performance: ${qualityMetrics.performanceScore}/100`);
-      callbacks?.onProgress?.(`   ✓ Code Quality: ${qualityMetrics.codeQualityScore}/100`);
-      callbacks?.onProgress?.(`\n📁 Total Files: ${enhancedFiles.length}`);
+      callbacks?.onProgress?.(`\n🎉 Multi-agent generation complete: ${files.length} files`);
 
       return {
         success: true,
-        files: enhancedFiles,
+        files,
         tokensUsed: initialCode.tokensUsed,
         architecture,
-        qualityMetrics,
+        aiReview,
         agentReports: {
           architecture: `Architecture designed with ${architecture.techStack.framework}`,
           testing: testResult.summary,
-          accessibility: accessibilityResult.summary,
+          accessibility: edits.a11y.summary,
           typeSafety: typeSafetyResult.summary,
-          security: `Security score: ${securityResult.score}/100, ${securityResult.issues.length} issues fixed`,
-          performance: performanceResult.summary,
+          security: `${edits.security.issues.length} issues reported, ${edits.security.fixedFiles.length} files rewritten`,
+          performance: edits.performance.summary,
           codeReview: codeReview.summary,
           documentation: docs.summary,
-          completeness: completenessReport.summary,
+          completeness: completeness.summary,
         },
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      callbacks?.onProgress?.(`❌ Multi-Agent generation failed: ${errorMessage}`);
-
-      return {
-        success: false,
-        files: [],
-        error: errorMessage,
-        qualityMetrics: {
-          testCoverage: 0,
-          accessibilityScore: 0,
-          typeSafetyScore: 0,
-          securityScore: 0,
-          performanceScore: 0,
-          codeQualityScore: 0,
-          completenessScore: 0,
-          overallScore: 0,
-          grade: 'F',
-          productionReady: false,
-        },
-        agentReports: {},
-      };
+      callbacks?.onProgress?.(`❌ Multi-agent generation failed: ${errorMessage}`);
+      return { success: false, files: [], error: errorMessage, aiReview: null, agentReports: {} };
     }
   }
 
@@ -378,10 +218,7 @@ export class MultiAgentOrchestrator {
     phaseName: string,
     agentName: string,
     executor: () => Promise<T>,
-    callbacks?: StreamCallbacks & {
-      onPhaseStart?: (phase: string, agent: string) => void;
-      onPhaseComplete?: (phase: string, duration: number) => void;
-    }
+    callbacks?: OrchestratorCallbacks
   ): Promise<T> {
     const startTime = Date.now();
 
@@ -400,8 +237,7 @@ export class MultiAgentOrchestrator {
       if (phase) {
         phase.status = 'completed';
         phase.duration = duration;
-        phase.result = result;
-      }
+        }
 
       callbacks?.onPhaseComplete?.(phaseName, duration);
 
@@ -428,6 +264,7 @@ export class MultiAgentOrchestrator {
       { name: 'Performance Optimization', agent: 'PerformanceAgent', status: 'pending' },
       { name: 'Code Review', agent: 'CodeReviewAgent', status: 'pending' },
       { name: 'Documentation', agent: 'DocumentationAgent', status: 'pending' },
+      { name: 'Completeness Review', agent: 'CompletenessAgent', status: 'pending' },
     ];
   }
 
@@ -447,45 +284,6 @@ export class MultiAgentOrchestrator {
     }
 
     return merged;
-  }
-
-  /**
-   * Calculate overall quality metrics
-   */
-  private calculateQualityMetrics(scores: {
-    testCoverage: number;
-    accessibilityScore: number;
-    typeSafetyScore: number;
-    securityScore: number;
-    performanceScore: number;
-    codeQualityScore: number;
-    completenessScore: number;
-    productionReady: boolean;
-  }): MultiAgentResult['qualityMetrics'] {
-    // Weighted average (completeness gets highest weight - it's the most critical!)
-    const overallScore = Math.round(
-      scores.completenessScore * 0.25 +  // HIGHEST WEIGHT - Completeness is critical!
-      scores.testCoverage * 0.15 +
-      scores.securityScore * 0.15 +
-      scores.accessibilityScore * 0.12 +
-      scores.typeSafetyScore * 0.12 +
-      scores.performanceScore * 0.11 +
-      scores.codeQualityScore * 0.10
-    );
-
-    let grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
-    if (overallScore >= 95) grade = 'A+';
-    else if (overallScore >= 90) grade = 'A';
-    else if (overallScore >= 80) grade = 'B';
-    else if (overallScore >= 70) grade = 'C';
-    else if (overallScore >= 60) grade = 'D';
-    else grade = 'F';
-
-    return {
-      ...scores,
-      overallScore,
-      grade,
-    };
   }
 
   /**

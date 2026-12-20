@@ -17,6 +17,7 @@
 import Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import { encrypt, decrypt } from '../../encryption';
+import { lazySingleton } from '@/lib/lazy-singleton';
 // If your encryption file is located elsewhere, adjust the path accordingly, e.g.:
 // import { encrypt, decrypt } from '../../encryption';
 // import { encrypt, decrypt } from '../../../lib/encryption';
@@ -81,6 +82,15 @@ export class StripeProvisioner {
       apiVersion: '2025-11-17.clover',
       typescript: true,
     });
+  }
+
+  /** The test-mode client, or the live one (which needs STRIPE_SECRET_KEY). */
+  private getClient(isTestMode: boolean): Stripe {
+    if (isTestMode) return this.testStripe;
+    if (!this.stripe) {
+      throw new Error('Live Stripe is not configured (STRIPE_SECRET_KEY is missing)');
+    }
+    return this.stripe;
   }
 
   // ==========================================================================
@@ -185,7 +195,7 @@ export class StripeProvisioner {
    * Delete a webhook endpoint
    */
   async deleteWebhook(webhookId: string, isTestMode: boolean = true): Promise<void> {
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
 
     try {
       await client.webhookEndpoints.del(webhookId);
@@ -225,7 +235,7 @@ export class StripeProvisioner {
       isTestMode = false,
     } = params;
 
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
     const stripeAccount = connectedAccountId ? { stripeAccount: connectedAccountId } : undefined;
 
     console.log(`📦 Creating Stripe product: ${name}`);
@@ -339,7 +349,7 @@ export class StripeProvisioner {
       isTestMode = true,
     } = params;
 
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
 
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode,
@@ -387,7 +397,7 @@ export class StripeProvisioner {
     isTestMode?: boolean;
   }): Promise<{ url: string }> {
     const { customerId, returnUrl, isTestMode = true } = params;
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
 
     const session = await client.billingPortal.sessions.create({
       customer: customerId,
@@ -416,7 +426,7 @@ export class StripeProvisioner {
 
     try {
       // Verify the connected account is ready
-      const account = await this.stripe.accounts.retrieve(connectedAccountId);
+      const account = await this.getClient(false).accounts.retrieve(connectedAccountId);
 
       if (!account.charges_enabled || !account.payouts_enabled) {
         return {
@@ -428,7 +438,7 @@ export class StripeProvisioner {
       // Create a live webhook endpoint
       const webhookUrl = `${this.platformUrl}/api/managed/webhook/${managedProjectId}`;
 
-      const webhook = await this.stripe.webhookEndpoints.create({
+      const webhook = await this.getClient(false).webhookEndpoints.create({
         url: webhookUrl,
         enabled_events: [
           'checkout.session.completed',
@@ -488,7 +498,7 @@ export class StripeProvisioner {
     isTestMode?: boolean;
   }): Stripe.Event {
     const { payload, signature, secret, isTestMode = true } = params;
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
 
     return client.webhooks.constructEvent(payload, signature, secret);
   }
@@ -584,7 +594,7 @@ export class StripeProvisioner {
    * Retrieve a customer
    */
   async getCustomer(customerId: string, isTestMode: boolean = true): Promise<Stripe.Customer | null> {
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
 
     try {
       const customer = await client.customers.retrieve(customerId);
@@ -601,7 +611,7 @@ export class StripeProvisioner {
    * List subscriptions for a customer
    */
   async listSubscriptions(customerId: string, isTestMode: boolean = true): Promise<Stripe.Subscription[]> {
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
 
     const subscriptions = await client.subscriptions.list({
       customer: customerId,
@@ -619,7 +629,7 @@ export class StripeProvisioner {
     immediately: boolean = false,
     isTestMode: boolean = true
   ): Promise<Stripe.Subscription> {
-    const client = isTestMode ? this.testStripe : this.stripe;
+    const client = this.getClient(isTestMode);
 
     if (immediately) {
       return await client.subscriptions.cancel(subscriptionId);
@@ -635,7 +645,7 @@ export class StripeProvisioner {
 // SINGLETON EXPORT
 // ============================================================================
 
-export const stripeProvisioner = new StripeProvisioner();
+export const stripeProvisioner = lazySingleton(() => new StripeProvisioner());
 
 // ============================================================================
 // WEBHOOK HANDLER FOR MANAGED PROJECTS

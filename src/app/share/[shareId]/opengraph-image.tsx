@@ -1,7 +1,8 @@
 import { ImageResponse } from 'next/og';
 import { prisma } from '@/lib/prisma';
 
-export const runtime = 'edge';
+// Node.js runtime: this image reads the share link through Prisma.
+export const runtime = 'nodejs';
 export const alt = 'AutoForge Share';
 export const size = {
   width: 1200,

@@ -78,7 +78,7 @@ export async function GET(
     if (job.status === 'PENDING') {
       progress = 0;
       estimatedTimeRemaining = 'Queued';
-    } else if (job.status === 'GENERATING') {
+    } else if (job.status === 'RUNNING') {
       // Estimate based on elapsed time
       if (job.generationStartedAt) {
         const elapsed = Date.now() - job.generationStartedAt.getTime();
@@ -113,11 +113,19 @@ export async function GET(
       status: job.status,
       progress: Math.round(progress),
       filesGenerated: job.files.length,
+      // The owner's own prompt and file paths, for the build screen.
+      prompt: job.prompt,
+      files: job.files.map((f) => f.path),
       estimatedTimeRemaining,
-      errors: job.telemetry.map((t) => ({
-        message: t.errorMessage,
-        timestamp: t.createdAt
-      })),
+      errors: [
+        ...(job.status === 'FAILED' && job.errorLog
+          ? [{ message: job.errorLog, timestamp: job.generationCompletedAt ?? job.updatedAt }]
+          : []),
+        ...job.telemetry.map((t) => ({
+          message: t.errorMessage,
+          timestamp: t.createdAt
+        })),
+      ],
       startedAt: job.generationStartedAt,
       completedAt: job.generationCompletedAt,
     });

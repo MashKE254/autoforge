@@ -1,168 +1,129 @@
 "use client";
 
-import { useState } from "react";
-import { signIn } from "next-auth/react";
+import { Suspense, useEffect, useState } from "react";
+import { getProviders, signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Github, Loader2, AlertCircle, Rocket } from "lucide-react";
-import Image from "next/image";
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
+import { safeCallbackUrl, signInErrorMessage } from "@/lib/auth/oauth";
 
-export default function LoginPage() {
+type ProviderId = "google" | "github";
+
+function LoginPageContent() {
   const [isLoading, setIsLoading] = useState<string | null>(null);
+  // null while loading; then the providers the server has configured.
+  const [available, setAvailable] = useState<ProviderId[] | null>(null);
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
 
-  const handleLogin = async (provider: "google" | "github") => {
+  useEffect(() => {
+    getProviders()
+      .then((providers) =>
+        setAvailable(Object.keys(providers ?? {}).filter((id): id is ProviderId => id === "google" || id === "github"))
+      )
+      .catch(() => setAvailable([]));
+  }, []);
+
+  const handleLogin = async (provider: ProviderId) => {
     setIsLoading(provider);
     try {
-      await signIn(provider, { callbackUrl: "/dashboard" });
+      // Return to the page that sent the user here (the middleware, pricing
+      // and share pages pass ?callbackUrl=). New and returning users alike.
+      const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"), window.location.origin);
+      await signIn(provider, { callbackUrl });
     } catch (error) {
       console.error("Login error:", error);
       setIsLoading(null);
     }
   };
 
-  const getErrorMessage = (error: string | null) => {
-    switch (error) {
-      case "OAuthSignin":
-        return "Error connecting to the authentication provider. Please try again.";
-      case "OAuthCallback":
-        return "Error processing authentication. Please try again.";
-      case "OAuthCreateAccount":
-        return "Could not create your account. Please try again or contact support.";
-      case "EmailCreateAccount":
-        return "Could not create account with that email.";
-      case "Callback":
-        return "Authentication error. Please try again.";
-      case "OAuthAccountNotLinked":
-        return "This email is already associated with another account. Please sign in using your original method.";
-      case "SessionRequired":
-        return "Please sign in to access this page.";
-      default:
-        return "An error occurred. Please try again.";
-    }
-  };
+  const showGoogle = available === null || available.includes("google");
+  const showGithub = available === null || available.includes("github");
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Main Content */}
-      <div className="w-full max-w-md relative z-10">
+    <div className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center px-6 py-16">
+      <div className="w-full max-w-sm">
+        <h1 className="text-4xl font-semibold tracking-[-0.04em]">
+          Sign in to <span className="font-display font-normal italic">AutoForge</span>
+        </h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-ink-3">
+          New here? Your account is created the first time you sign in.
+        </p>
 
-        {/* Logo & Branding */}
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-block group">
-              <Image src="/BASED IN.png" alt="AutoForge" width={100} height={100} className="rounded-lg" />
-          </Link>
-        </div>
+        <div className="mt-8 space-y-3">
+          {error && (
+            <div className="rounded-lg border border-danger/30 bg-danger/[0.06] px-4 py-3">
+              <p className="text-[13px] font-medium text-danger">Couldn&apos;t sign you in</p>
+              <p className="mt-0.5 text-[13px] text-ink-3">{signInErrorMessage(error)}</p>
+            </div>
+          )}
 
-        {/* Auth Card */}
-        <Card className="border-white/10 bg-black/60 backdrop-blur-2xl shadow-2xl">
-          <CardHeader className="space-y-1 text-center pb-4">
-            <CardTitle className="text-2xl font-bold tracking-tight text-white">
-              Welcome Back
-            </CardTitle>
-            <CardDescription className="text-gray-400">
-              Sign in or create your account to start building apps with AI
-            </CardDescription>
-          </CardHeader>
+          {available !== null && available.length === 0 && (
+            <div className="rounded-lg border border-line-strong bg-surface px-4 py-3 text-[13px] text-ink-2">
+              Sign-in isn&apos;t available right now. Please try again later or contact support.
+            </div>
+          )}
 
-          <CardContent className="space-y-4">
-            {/* Error Message */}
-            {error && (
-              <div className="flex items-start gap-3 p-4 bg-red-500/10 border border-red-500/20 rounded-xl">
-                <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p className="text-sm font-medium text-red-300 mb-1">Authentication Error</p>
-                  <p className="text-xs text-red-400/80">{getErrorMessage(error)}</p>
-                </div>
-              </div>
-            )}
-
-            {/* Google OAuth */}
+          {showGoogle && (
             <Button
               variant="outline"
               onClick={() => handleLogin("google")}
               disabled={!!isLoading}
-              className="w-full h-12 relative border-white/20 hover:bg-white/10 hover:border-white/30 text-white bg-white/5 transition-all group"
+              className="h-11 w-full rounded-lg text-sm"
             >
               {isLoading === "google" ? (
-                <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                <Loader2 className="size-4 animate-spin" />
               ) : (
-                <svg className="mr-2 h-5 w-5" aria-hidden="true" focusable="false" data-prefix="fab" data-icon="google" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512">
-                  <path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"></path>
+                <svg className="size-4" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+                  <path fill="#FBBC05" d="M5.84 14.09A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.43.34-2.09V7.07H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.93l3.66-2.84z" />
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
                 </svg>
               )}
-              <span className="font-medium">Continue with Google</span>
+              Continue with Google
             </Button>
+          )}
 
-            {/* GitHub OAuth */}
+          {showGithub && (
             <Button
-              variant="outline"
               onClick={() => handleLogin("github")}
               disabled={!!isLoading}
-              className="w-full h-12 border-white/20 hover:bg-white/10 hover:border-white/30 text-white bg-white/5 transition-all group"
+              className="h-11 w-full rounded-lg text-sm"
             >
               {isLoading === "github" ? (
-                <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                <Loader2 className="size-4 animate-spin" />
               ) : (
-                <Github className="mr-2 h-5 w-5" />
+                <svg className="size-4" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
+                </svg>
               )}
-              <span className="font-medium">Continue with GitHub</span>
+              Continue with GitHub
             </Button>
-
-            {/* Info Box */}
-            <div className="mt-6 p-4 bg-gradient-to-br from-cyan-500/10 to-blue-500/10 border border-cyan-500/20 rounded-xl">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center flex-shrink-0">
-                  <Rocket className="w-4 h-4 text-cyan-400" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-sm font-medium text-white mb-1">First time here?</p>
-                  <p className="text-xs text-gray-300 leading-relaxed">
-                    No separate signup needed! Just click either button above and we&apos;ll automatically create your account when you sign in for the first time.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Terms */}
-            <div className="text-center text-xs text-gray-400 leading-relaxed">
-              By continuing, you agree to our{" "}
-              <Link href="/terms" className="underline underline-offset-2 hover:text-cyan-400 transition-colors">
-                Terms of Service
-              </Link>{" "}
-              and{" "}
-              <Link href="/privacy" className="underline underline-offset-2 hover:text-cyan-400 transition-colors">
-                Privacy Policy
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Help Text */}
-        <div className="mt-6 text-center">
-          <p className="text-sm text-gray-400 mb-2">Having trouble signing in?</p>
-          <Link
-            href="mailto:support@autoforge.dev"
-            className="text-sm text-cyan-400 hover:text-cyan-300 transition-colors"
-          >
-            Contact Support
-          </Link>
+          )}
         </div>
 
-        {/* Back to Home */}
-        <div className="mt-8 text-center">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors group"
-          >
-            <span>←</span>
-            <span className="group-hover:underline">Back to Home</span>
-          </Link>
+        <p className="mt-6 text-[13px] leading-relaxed text-ink-4">
+          Using the same email with Google and GitHub gives you one account. By continuing you agree to the{" "}
+          <Link href="/terms" className="text-ink-3 underline decoration-line-strong underline-offset-4 hover:text-ink">Terms</Link> and{" "}
+          <Link href="/privacy" className="text-ink-3 underline decoration-line-strong underline-offset-4 hover:text-ink">Privacy Policy</Link>.
+        </p>
+
+        <div className="mt-10 flex items-center justify-between border-t border-line pt-5 text-[13px] text-ink-3">
+          <Link href="/" className="transition-colors hover:text-ink">Back home</Link>
+          <Link href="mailto:support@autoforge.dev" className="transition-colors hover:text-ink">Trouble signing in?</Link>
         </div>
       </div>
     </div>
+  );
+}
+
+// useSearchParams() needs a Suspense boundary for the page to prerender.
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginPageContent />
+    </Suspense>
   );
 }

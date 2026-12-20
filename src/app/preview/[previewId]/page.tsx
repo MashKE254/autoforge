@@ -32,16 +32,16 @@ export default async function PreviewPage({ params }: PageProps) {
   // Check if expired
   if (new Date() > session.expiresAt) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex items-center justify-center bg-surface-2">
         <div className="text-center max-w-md mx-auto p-8">
-          <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-16 h-16 bg-surface-2 rounded-full flex items-center justify-center mx-auto mb-4">
             <span className="text-4xl">⏰</span>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Preview Expired</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold text-ink mb-2">Preview Expired</h1>
+          <p className="text-ink-4">
             This preview link expired on {session.expiresAt.toLocaleDateString()}.
           </p>
-          <p className="text-sm text-gray-500 mt-4">
+          <p className="text-sm text-ink-4 mt-4">
             Preview links are valid for 24 hours after creation.
           </p>
         </div>

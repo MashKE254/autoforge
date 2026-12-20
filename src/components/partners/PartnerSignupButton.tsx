@@ -10,7 +10,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, ArrowRight } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '../ui/button';
 
 interface PartnerSignupButtonProps {
@@ -67,7 +67,7 @@ export default function PartnerSignupButton({
       <Button
         onClick={handleSignup}
         disabled={isProcessing}
-        className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-semibold"
+        className="w-full bg-ember text-white font-semibold"
       >
         {isProcessing ? (
           <>
@@ -77,20 +77,19 @@ export default function PartnerSignupButton({
         ) : (
           <>
             Join as {tierName}
-            <ArrowRight className="w-5 h-5 ml-2" />
           </>
         )}
       </Button>
 
       {!isAuthenticated && (
-        <p className="text-xs text-gray-500 mt-3 text-center">
+        <p className="text-xs text-ink-4 mt-3 text-center">
           You'll be asked to sign in first
         </p>
       )}
 
       {error && (
-        <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
-          <p className="text-sm text-red-400 text-center">{error}</p>
+        <div className="mt-4 p-3 bg-danger/10 border border-danger/20 rounded-lg">
+          <p className="text-sm text-danger text-center">{error}</p>
         </div>
       )}
     </div>

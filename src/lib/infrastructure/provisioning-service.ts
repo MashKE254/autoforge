@@ -7,6 +7,7 @@ import { ClerkProvisioner } from './providers/clerk';
 import { VercelProvisioner } from './providers/vercel';
 import { StripeProvisioner } from './providers/stripe';
 import { encrypt, decrypt } from '../encryption';
+import { lazySingleton } from '@/lib/lazy-singleton';
 
 export interface ProvisioningResult {
   success: boolean;
@@ -317,4 +318,4 @@ export class ProvisioningService {
   }
 }
 
-export const provisioningService = new ProvisioningService();
+export const provisioningService = lazySingleton(() => new ProvisioningService());

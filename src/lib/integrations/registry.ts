@@ -4,7 +4,7 @@
  * Central registry of all 20 integrations
  */
 
-import { IntegrationConfig } from './types';
+import type { IntegrationCategory, IntegrationConfig, IntegrationType } from './types';
 
 export const INTEGRATIONS: Record<string, IntegrationConfig> = {
   // ============================================================================

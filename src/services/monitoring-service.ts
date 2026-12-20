@@ -14,8 +14,10 @@
 
 import { prisma } from '@/lib/prisma';
 import { Resend } from 'resend';
+import { lazySingleton } from '@/lib/lazy-singleton';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+// Built on first use: Resend throws without an API key, which broke `next build`.
+const resend = lazySingleton(() => new Resend(process.env.RESEND_API_KEY));
 
 // ============================================================================
 // TYPES

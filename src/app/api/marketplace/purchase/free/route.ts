@@ -109,13 +109,14 @@ export async function POST(request: NextRequest) {
     // 8. Create transaction record
     await prisma.transaction.create({
       data: {
-        userId: user.id,
         publishedAppId: app.id,
-        amount: 0,
-        currency: 'USD',
+        grossAmount: 0,
+        stripeFee: 0,
+        platformFee: 0,
+        netAmount: 0,
         type: 'SUBSCRIPTION_PAYMENT',
         status: 'SUCCEEDED',
-        description: `Free access to ${app.name}`,
+        customerEmail: user.email,
       },
     });
 

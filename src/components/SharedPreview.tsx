@@ -5,8 +5,8 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { WebContainerProcess, FileSystemTree, DirectoryNode } from '@webcontainer/api';
-import { getPrebuiltContainer, smartInstall, needsInstall } from '../lib/webcontainer-prebuilt';
-import { Loader2, ExternalLink, Clock, Eye, AlertCircle, Rocket } from 'lucide-react';
+import { webContainerManager } from '../lib/webcontainer-manager';
+import { Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import PublishToManagedModal from './PublishToManagedModal';
 
@@ -76,81 +76,51 @@ export default function SharedPreview({
     async function init() {
       try {
         setIsLoading(true);
-        addTerminalOutput('🚀 BuildNow Shareable Preview');
-        addTerminalOutput(`📦 Loading ${files.length} files...`);
+        addTerminalOutput('BuildNow Shareable Preview');
+        addTerminalOutput(`Loading ${files.length} files...`);
         addTerminalOutput('');
 
-        // Step 1: Boot WebContainer (from pre-built snapshot)
+        // Step 1: Boot WebContainer (one per page)
         setLoadingStep('Booting WebContainer...');
-        addTerminalOutput('⚡ Initializing WebContainer from snapshot...');
-        addTerminalOutput('💡 Using pre-built base (6-12x faster)');
+        addTerminalOutput('Initializing WebContainer...');
 
-        const container = await getPrebuiltContainer();
+        const container = await webContainerManager.boot();
         if (!mounted) return;
 
-        addTerminalOutput('✅ WebContainer ready (with base dependencies)');
+        addTerminalOutput('WebContainer ready');
 
         // Step 2: Mount files
         setLoadingStep('Mounting files...');
-        addTerminalOutput('📁 Mounting file system...');
-        
+        addTerminalOutput('Mounting file system...');
+
         const tree = buildFileSystemTree();
         await container.mount(tree);
-        
-        addTerminalOutput(`✅ Mounted ${files.length} files`);
+
+        addTerminalOutput(`Mounted ${files.length} files`);
         addTerminalOutput('');
 
-        // Step 3: Install additional dependencies (smart install)
-        setLoadingStep('Installing additional dependencies...');
+        // Step 3: Install dependencies
+        if (files.some(f => f.path === 'package.json')) {
+          setLoadingStep('Installing dependencies...');
+          addTerminalOutput('Installing npm packages...');
 
-        // Get package.json to check what needs installing
-        const packageJsonFile = files.find(f => f.path === 'package.json');
+          const installProcess = await container.spawn('npm', ['install']);
+          installProcess.output.pipeTo(
+            new WritableStream({
+              write(data) {
+                if (mounted) {
+                  addTerminalOutput(data);
+                }
+              },
+            })
+          );
 
-        if (packageJsonFile) {
-          const needsAdditionalInstall = needsInstall(packageJsonFile.content);
-
-          if (needsAdditionalInstall) {
-            addTerminalOutput('📦 Installing additional npm packages...');
-            addTerminalOutput('⏳ Only new dependencies (much faster!)');
-
-            try {
-              const packageJson = JSON.parse(packageJsonFile.content);
-              await smartInstall(
-                container,
-                packageJson.dependencies || {},
-                packageJson.devDependencies || {}
-              );
-              addTerminalOutput('✅ Additional dependencies installed');
-            } catch (err) {
-              console.error('Smart install error:', err);
-              // Fallback to regular npm install
-              addTerminalOutput('⚠️ Falling back to full npm install...');
-              const installProcess = await container.spawn('npm', ['install']);
-
-              installProcess.output.pipeTo(
-                new WritableStream({
-                  write(data) {
-                    if (mounted) {
-                      addTerminalOutput(data);
-                    }
-                  },
-                })
-              );
-
-              const installExitCode = await installProcess.exit;
-
-              if (installExitCode !== 0) {
-                throw new Error('npm install failed');
-              }
-
-              addTerminalOutput('✅ Dependencies installed');
-            }
-          } else {
-            addTerminalOutput('✅ All dependencies already in base snapshot - skipping install!');
-            addTerminalOutput('⚡ Saved 30-60 seconds!');
+          if ((await installProcess.exit) !== 0) {
+            throw new Error('npm install failed');
           }
+          addTerminalOutput('Dependencies installed');
         } else {
-          addTerminalOutput('⚠️ No package.json found - skipping install');
+          addTerminalOutput('No package.json found - skipping install');
         }
 
         addTerminalOutput('');
@@ -172,9 +142,9 @@ export default function SharedPreview({
         if (isClientOnly) {
           // Static export - much faster for simple apps!
           setLoadingStep('Building static export...');
-          addTerminalOutput('⚡ Detected client-only app - using static build');
-          addTerminalOutput('🚀 Building optimized static version...');
-          addTerminalOutput('💡 This is faster than dev server!');
+          addTerminalOutput('Detected client-only app - using static build');
+          addTerminalOutput('Building optimized static version...');
+          addTerminalOutput('This is faster than dev server!');
 
           // Build static export
           const buildProcess = await container.spawn('npm', ['run', 'build']);
@@ -193,12 +163,12 @@ export default function SharedPreview({
 
           if (buildExitCode !== 0) {
             // Fallback to dev server if build fails
-            addTerminalOutput('⚠️ Static build failed, falling back to dev server...');
+            addTerminalOutput('Static build failed, falling back to dev server...');
             throw new Error('Build failed, trying dev server');
           }
 
-          addTerminalOutput('✅ Static build complete');
-          addTerminalOutput('📦 Starting static file server...');
+          addTerminalOutput('Static build complete');
+          addTerminalOutput('Starting static file server...');
 
           // Serve the static export
           serverProcess = await container.spawn('npx', ['serve', 'out', '-p', '3000']);
@@ -217,8 +187,8 @@ export default function SharedPreview({
           container.on('server-ready', (port: number, url: string) => {
             if (port === 3000 && mounted) {
               addTerminalOutput('');
-              addTerminalOutput(`✅ Static server ready at ${url}`);
-              addTerminalOutput('🎉 Preview is now live! (static mode)');
+              addTerminalOutput(`Static server ready at ${url}`);
+              addTerminalOutput('Preview is now live! (static mode)');
               setPreviewUrl(url);
               setIsLoading(false);
             }
@@ -227,8 +197,8 @@ export default function SharedPreview({
         } else {
           // Full dev server needed for API routes/server actions
           setLoadingStep('Starting dev server...');
-          addTerminalOutput('🚀 Starting Next.js dev server...');
-          addTerminalOutput(`💡 Full dev server needed (${hasAPIRoutes ? 'API routes' : 'server actions'} detected)`);
+          addTerminalOutput('Starting Next.js dev server...');
+          addTerminalOutput(`Full dev server needed (${hasAPIRoutes ? 'API routes' : 'server actions'} detected)`);
 
           serverProcess = await container.spawn('npm', ['run', 'dev']);
 
@@ -248,8 +218,8 @@ export default function SharedPreview({
           container.on('server-ready', (port: number, url: string) => {
             if (port === 3000 && mounted) {
               addTerminalOutput('');
-              addTerminalOutput(`✅ Server ready at ${url}`);
-              addTerminalOutput('🎉 Preview is now live!');
+              addTerminalOutput(`Server ready at ${url}`);
+              addTerminalOutput('Preview is now live!');
               setPreviewUrl(url);
               setIsLoading(false);
             }
@@ -260,8 +230,8 @@ export default function SharedPreview({
         setTimeout(() => {
           if (!previewUrl && mounted) {
             addTerminalOutput('');
-            addTerminalOutput('⚠️ Server startup taking longer than expected');
-            addTerminalOutput('💡 Try refreshing the page');
+            addTerminalOutput('Server startup taking longer than expected');
+            addTerminalOutput('Try refreshing the page');
           }
         }, 90000);
 
@@ -270,7 +240,7 @@ export default function SharedPreview({
           const errorMessage = err instanceof Error ? err.message : 'Failed to load preview';
           setError(errorMessage);
           addTerminalOutput('');
-          addTerminalOutput(`❌ Error: ${errorMessage}`);
+          addTerminalOutput(`Error: ${errorMessage}`);
           setIsLoading(false);
         }
       }
@@ -299,26 +269,24 @@ export default function SharedPreview({
   const minutesRemaining = Math.floor((timeRemaining % (1000 * 60 * 60)) / (1000 * 60));
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <div className="h-screen flex flex-col bg-surface-2">
       {/* Header */}
-      <div className="bg-white border-b px-6 py-3 flex items-center justify-between shadow-sm">
+      <div className="bg-surface border-b px-6 py-3 flex items-center justify-between shadow-sm">
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-lg font-semibold text-gray-900">{projectName}</h1>
-            <div className="flex items-center gap-4 text-sm text-gray-600">
+            <h1 className="text-lg font-semibold text-ink">{projectName}</h1>
+            <div className="flex items-center gap-4 text-sm text-ink-4">
               <div className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4" />
                 <span>
                   Expires in {hoursRemaining}h {minutesRemaining}m
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
-                <Eye className="w-4 h-4" />
                 <span>{viewCount + 1} views</span>
               </div>
             </div>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-xs text-ink-4 mt-1">
             Powered by BuildNow • Shared Preview
           </p>
         </div>
@@ -327,10 +295,9 @@ export default function SharedPreview({
           {showPublishButton && generationJobId && previewUrl && (
             <Button
               onClick={() => setIsPublishModalOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
+              className="bg-sky hover:bg-sky/85 text-white"
               size="sm"
             >
-              <Rocket className="w-4 h-4 mr-2" />
               Publish to AutoForge
             </Button>
           )}
@@ -341,7 +308,6 @@ export default function SharedPreview({
               variant="outline"
               size="sm"
             >
-              <ExternalLink className="w-4 h-4 mr-2" />
               Open in New Tab
             </Button>
           )}
@@ -353,38 +319,38 @@ export default function SharedPreview({
         {/* Preview */}
         <div className="flex-1 flex flex-col">
           {isLoading && (
-            <div className="h-full flex items-center justify-center bg-gradient-to-br from-blue-50 to-purple-50">
+            <div className="h-full flex items-center justify-center bg-ember">
               <div className="text-center max-w-md mx-auto p-8">
-                <Loader2 className="w-12 h-12 animate-spin text-blue-600 mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                <Loader2 className="w-12 h-12 animate-spin text-sky mx-auto mb-4" />
+                <h3 className="text-lg font-semibold text-ink mb-2">
                   {loadingStep}
                 </h3>
-                <p className="text-sm text-gray-600 mb-4">
+                <p className="text-sm text-ink-4 mb-4">
                   Setting up your preview environment
                 </p>
-                <div className="bg-white rounded-lg p-4 text-left">
-                  <p className="text-xs text-gray-500 mb-2">Progress:</p>
+                <div className="bg-surface rounded-lg p-4 text-left">
+                  <p className="text-xs text-ink-4 mb-2">Progress:</p>
                   <div className="space-y-1 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className={loadingStep.includes('WebContainer') ? 'text-blue-600' : 'text-green-600'}>
-                        {loadingStep.includes('WebContainer') ? '⏳' : '✅'}
+                      <span className={loadingStep.includes('WebContainer') ? 'text-sky' : 'text-mint'}>
+                        {loadingStep.includes('WebContainer') ? '⏳' : ''}
                       </span>
                       <span>Boot WebContainer</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={loadingStep.includes('files') ? 'text-blue-600' : loadingStep.includes('dependencies') || loadingStep.includes('dev server') ? 'text-green-600' : 'text-gray-400'}>
-                        {loadingStep.includes('files') ? '⏳' : loadingStep.includes('dependencies') || loadingStep.includes('dev server') ? '✅' : '○'}
+                      <span className={loadingStep.includes('files') ? 'text-sky' : loadingStep.includes('dependencies') || loadingStep.includes('dev server') ? 'text-mint' : 'text-ink-3'}>
+                        {loadingStep.includes('files') ? '⏳' : loadingStep.includes('dependencies') || loadingStep.includes('dev server') ? '' : '○'}
                       </span>
                       <span>Mount {files.length} files</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={loadingStep.includes('dependencies') ? 'text-blue-600' : loadingStep.includes('dev server') ? 'text-green-600' : 'text-gray-400'}>
-                        {loadingStep.includes('dependencies') ? '⏳' : loadingStep.includes('dev server') ? '✅' : '○'}
+                      <span className={loadingStep.includes('dependencies') ? 'text-sky' : loadingStep.includes('dev server') ? 'text-mint' : 'text-ink-3'}>
+                        {loadingStep.includes('dependencies') ? '⏳' : loadingStep.includes('dev server') ? '' : '○'}
                       </span>
                       <span>Install dependencies</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={loadingStep.includes('dev server') ? 'text-blue-600' : 'text-gray-400'}>
+                      <span className={loadingStep.includes('dev server') ? 'text-sky' : 'text-ink-3'}>
                         {loadingStep.includes('dev server') ? '⏳' : '○'}
                       </span>
                       <span>Start dev server</span>
@@ -398,13 +364,10 @@ export default function SharedPreview({
           {error && (
             <div className="h-full flex items-center justify-center">
               <div className="text-center max-w-md mx-auto p-8">
-                <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <AlertCircle className="w-8 h-8 text-red-600" />
-                </div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                <h3 className="text-lg font-semibold text-ink mb-2">
                   Preview Failed
                 </h3>
-                <p className="text-gray-600 mb-4">{error}</p>
+                <p className="text-ink-4 mb-4">{error}</p>
                 <Button onClick={() => window.location.reload()}>
                   Retry
                 </Button>
@@ -423,14 +386,14 @@ export default function SharedPreview({
         </div>
 
         {/* Terminal Sidebar */}
-        <div className="w-96 border-l bg-black flex flex-col">
-          <div className="px-4 py-2 border-b border-gray-700 flex items-center justify-between">
-            <span className="text-sm font-medium text-green-400">Terminal</span>
-            <span className="text-xs text-gray-500">{files.length} files</span>
+        <div className="w-96 border-l bg-surface flex flex-col">
+          <div className="px-4 py-2 border-b border-line-strong flex items-center justify-between">
+            <span className="text-sm font-medium text-mint">Terminal</span>
+            <span className="text-xs text-ink-4">{files.length} files</span>
           </div>
           <div
             ref={terminalRef}
-            className="flex-1 overflow-auto p-4 font-mono text-xs text-green-400 leading-relaxed"
+            className="flex-1 overflow-auto p-4 font-mono text-xs text-mint leading-relaxed"
           >
             {terminalOutput.map((line, idx) => (
               <div key={idx} className="whitespace-pre-wrap break-words">

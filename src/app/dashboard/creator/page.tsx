@@ -1,511 +1,329 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+/**
+ * My apps: everything the user has built, what it earns, and where it lives.
+ * All figures come from /api/creator/dashboard.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import {
-  Loader2,
-  TrendingUp,
-  Users,
-  DollarSign,
-  Zap,
-  ExternalLink,
-  Edit3,
-  BarChart3,
-  Settings,
-  Rocket,
-  Copy,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Eye,
-  Package,
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { MiniSketch, appNameFrom } from '@/components/build/sketch-board';
+import { cn } from '@/lib/utils';
+
+interface Creation {
+  id: string;
+  prompt: string;
+  status: string;
+  createdAt: string;
+  filesCount: number;
+  deploymentUrl: string | null;
+  publishedApp: {
+    name: string;
+    slug: string;
+    totalRevenue: number;
+    totalCustomers: number;
+    monthlyRecurring: number;
+  } | null;
+  managedApp: { name: string; marketplaceViews: number; marketplaceInstalls: number } | null;
+}
 
 interface DashboardData {
   overview: {
     totalRevenue: number;
     totalCustomers: number;
     monthlyRecurring: number;
-    totalApps: number;
-    completedApps: number;
-    publishedCount: number;
-    draftCount: number;
-    activeApps: number;
     recentRevenue: number;
     recentCustomers: number;
   };
-  creations: Array<{
-    id: string;
-    prompt: string;
-    status: string;
-    createdAt: string;
-    updatedAt: string;
-    generationMode: string;
-    filesCount: number;
-    deploymentUrl: string | null;
-    deploymentType: string | null;
-    publishedApp: {
-      id: string;
-      name: string;
-      slug: string;
-      status: string;
-      totalRevenue: number;
-      totalCustomers: number;
-      monthlyRecurring: number;
-      pricingModel: string;
-    } | null;
-    managedApp: {
-      id: string;
-      name: string;
-      subdomain: string;
-      status: string;
-      deploymentUrl: string;
-      marketplaceViews: number;
-      marketplaceInstalls: number;
-    } | null;
-    managedProject: {
-      id: string;
-      status: string;
-      vercelUrl: string | null;
-    } | null;
-  }>;
-  recentActivity: Array<{
-    id: string;
-    type: string;
-    description: string;
-    amount: number;
-    createdAt: string;
-    appName: string;
-    appSlug: string;
-  }>;
+  creations: Creation[];
+  recentActivity: Array<{ id: string; description: string; amount: number; createdAt: string }>;
   subscription: {
     plan: string;
-    status: string;
-    currentPeriodEnd: string | null;
-    limits: {
-      maxPublishedApps: number;
-      platformFeePercent: number;
-      features: string[];
-    };
-    usage: {
-      publishedApps: number;
-      maxPublishedApps: number;
-    };
-  };
-  stats: {
-    totalJobs: number;
-    completedJobs: number;
-    publishedApps: number;
-    activeApps: number;
-    totalRevenue: number;
-    totalCustomers: number;
+    limits: { maxPublishedApps: number; platformFeePercent: number };
+    usage: { publishedApps: number };
   };
 }
 
-export default function CreatorDashboard() {
-  const router = useRouter();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+type Kind = 'building' | 'stopped' | 'live' | 'published' | 'draft';
 
-  useEffect(() => {
-    fetchDashboardData();
+const KIND_LABEL: Record<Kind, string> = {
+  building: 'Building',
+  stopped: 'Stopped',
+  live: 'Live',
+  published: 'In marketplace',
+  draft: 'Draft',
+};
+
+const KIND_DOT: Record<Kind, string> = {
+  building: 'animate-pulse bg-ember',
+  stopped: 'bg-danger',
+  live: 'bg-mint',
+  published: 'bg-sky',
+  draft: 'bg-ink-4',
+};
+
+function kindOf(c: Creation): Kind {
+  if (c.status === 'RUNNING' || c.status === 'PENDING') return 'building';
+  if (c.status === 'FAILED') return 'stopped';
+  if (c.publishedApp) return 'published';
+  if (c.deploymentUrl) return 'live';
+  return 'draft';
+}
+
+const FILTERS: { key: 'all' | Kind; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'live', label: 'Live' },
+  { key: 'published', label: 'In marketplace' },
+  { key: 'draft', label: 'Drafts' },
+  { key: 'building', label: 'Building' },
+  { key: 'stopped', label: 'Stopped' },
+];
+
+const money = (cents: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(cents / 100);
+
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+export default function MyAppsPage() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | Kind>('all');
+  const [query, setQuery] = useState('');
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const response = await fetch('/api/creator/dashboard');
+      if (!response.ok) throw new Error('Could not load your apps.');
+      setData(await response.json());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load your apps.');
+    }
   }, []);
 
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/creator/dashboard');
+  useEffect(() => {
+    const id = setTimeout(load, 0);
+    return () => clearTimeout(id);
+  }, [load]);
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch dashboard data');
-      }
+  const rows = useMemo(() => {
+    if (!data) return [];
+    const q = query.trim().toLowerCase();
+    return data.creations
+      .map((c) => ({ c, kind: kindOf(c), name: c.publishedApp?.name || c.managedApp?.name || appNameFrom(c.prompt) }))
+      .filter(({ c, kind, name }) => (filter === 'all' || kind === filter) && (!q || `${name} ${c.prompt}`.toLowerCase().includes(q)));
+  }, [data, filter, query]);
 
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      console.error('Dashboard error:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load dashboard');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const counts = useMemo(() => {
+    const out: Record<string, number> = { all: data?.creations.length ?? 0 };
+    data?.creations.forEach((c) => { const k = kindOf(c); out[k] = (out[k] ?? 0) + 1; });
+    return out;
+  }, [data]);
 
-  const copyToClipboard = (url: string) => {
+  const copy = (url: string) => {
     navigator.clipboard.writeText(url);
-    setCopiedUrl(url);
-    setTimeout(() => setCopiedUrl(null), 2000);
+    setCopied(url);
+    setTimeout(() => setCopied(null), 1600);
   };
 
-  const formatCurrency = (cents: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(cents / 100);
-  };
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'PUBLISHED':
-      case 'COMPLETED':
-      case 'LIVE':
-        return <CheckCircle2 className="w-4 h-4 text-emerald-400" />;
-      case 'RUNNING':
-      case 'PROVISIONING':
-        return <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />;
-      case 'DRAFT':
-      case 'PENDING':
-        return <Clock className="w-4 h-4 text-yellow-400" />;
-      case 'FAILED':
-        return <AlertCircle className="w-4 h-4 text-red-400" />;
-      default:
-        return <Package className="w-4 h-4 text-gray-400" />;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'PUBLISHED':
-      case 'COMPLETED':
-      case 'LIVE':
-        return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
-      case 'RUNNING':
-      case 'PROVISIONING':
-        return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
-      case 'DRAFT':
-      case 'PENDING':
-        return 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20';
-      case 'FAILED':
-        return 'bg-red-500/10 text-red-400 border-red-500/20';
-      default:
-        return 'bg-gray-500/10 text-gray-400 border-gray-500/20';
-    }
-  };
-
-  if (loading) {
+  if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="w-12 h-12 text-cyan-400 animate-spin mx-auto mb-4" />
-          <p className="text-gray-300">Loading your dashboard...</p>
+      <div className="grid min-h-[70vh] place-items-center px-6 text-center">
+        <div>
+          <p className="text-ink-2">{error}</p>
+          <button onClick={load} className="mt-4 h-10 rounded-lg bg-ink px-5 text-sm font-medium text-canvas">Try again</button>
         </div>
       </div>
     );
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
-          <p className="text-gray-300 mb-4">{error || 'Failed to load dashboard'}</p>
-          <button
-            onClick={fetchDashboardData}
-            className="px-6 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition"
-          >
-            Retry
-          </button>
-        </div>
+      <div className="grid min-h-[70vh] place-items-center">
+        <Loader2 className="size-5 animate-spin text-ink-3" />
       </div>
     );
   }
+
+  const { overview, subscription } = data;
+  const maxPublished = subscription.limits.maxPublishedApps;
 
   return (
-    <div className="min-h-screen text-white">
-      {/* Content */}
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2">Creator Dashboard</h1>
-          <p className="text-gray-400">
-            Manage your apps, track earnings, and grow your creator business
+    <div className="mx-auto max-w-6xl px-5 pb-24 pt-10 md:px-8 md:pt-14">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-4xl font-semibold tracking-[-0.04em] md:text-5xl">
+            My apps <span className="font-mono text-2xl font-normal tracking-normal text-ink-4 md:text-3xl">{data.creations.length}</span>
+          </h1>
+          <p className="mt-2 text-sm text-ink-3">
+            {subscription.plan} plan · {subscription.usage.publishedApps} of {maxPublished === -1 ? 'unlimited' : maxPublished} published ·{' '}
+            {subscription.limits.platformFeePercent}% platform fee ·{' '}
+            <Link href="/settings/billing" className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+              Manage plan
+            </Link>
           </p>
         </div>
+        <Link href="/dashboard" className="h-10 rounded-lg bg-ink px-5 text-sm font-medium leading-10 text-canvas transition-opacity hover:opacity-85">
+          New app
+        </Link>
+      </header>
 
-        {/* Overview Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {/* Total Revenue */}
-          <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-gray-400 text-sm">Total Revenue</span>
-              <DollarSign className="w-5 h-5 text-emerald-400" />
-            </div>
-            <p className="text-3xl font-bold text-white mb-1">
-              {formatCurrency(data.overview.totalRevenue)}
-            </p>
-            <p className="text-sm text-emerald-400">
-              +{formatCurrency(data.overview.recentRevenue)} this month
-            </p>
+      {/* Ledger */}
+      <section className="mt-8 grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-surface md:grid-cols-4">
+        {[
+          { label: 'Earned, all time', value: money(overview.totalRevenue) },
+          { label: 'Earned this month', value: money(overview.recentRevenue) },
+          { label: 'Customers', value: String(overview.totalCustomers), note: overview.recentCustomers ? `+${overview.recentCustomers} this month` : undefined },
+          { label: 'Monthly recurring', value: money(overview.monthlyRecurring) },
+        ].map((m, i) => (
+          <div key={m.label} className={cn('p-5', i % 2 === 1 && 'border-l border-line', i >= 2 && 'border-t border-line md:border-t-0', i === 2 && 'md:border-l')}>
+            <p className="text-xs text-ink-4">{m.label}</p>
+            <p className="mt-2 font-mono text-2xl tabular-nums tracking-tight">{m.value}</p>
+            {m.note && <p className="mt-1 text-xs text-mint">{m.note}</p>}
           </div>
+        ))}
+      </section>
 
-          {/* Total Customers */}
-          <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-gray-400 text-sm">Total Customers</span>
-              <Users className="w-5 h-5 text-cyan-400" />
-            </div>
-            <p className="text-3xl font-bold text-white mb-1">
-              {data.overview.totalCustomers}
-            </p>
-            <p className="text-sm text-cyan-400">
-              +{data.overview.recentCustomers} this month
-            </p>
-          </div>
-
-          {/* MRR */}
-          <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-gray-400 text-sm">Monthly Recurring</span>
-              <TrendingUp className="w-5 h-5 text-purple-400" />
-            </div>
-            <p className="text-3xl font-bold text-white mb-1">
-              {formatCurrency(data.overview.monthlyRecurring)}
-            </p>
-            <p className="text-sm text-purple-400">MRR</p>
-          </div>
-
-          {/* Active Apps */}
-          <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-gray-400 text-sm">Active Apps</span>
-              <Zap className="w-5 h-5 text-yellow-400" />
-            </div>
-            <p className="text-3xl font-bold text-white mb-1">
-              {data.overview.activeApps}
-            </p>
-            <p className="text-sm text-gray-400">
-              {data.overview.publishedCount} published
-            </p>
-          </div>
-        </div>
-
-        {/* Subscription Info */}
-        <div className="bg-gradient-to-r from-purple-500/10 to-cyan-500/10 border border-purple-500/20 rounded-xl p-6 mb-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-xl font-semibold text-white mb-1">
-                {data.subscription.plan} Plan
-              </h3>
-              <p className="text-gray-400 text-sm">
-                {data.subscription.usage.publishedApps} /{' '}
-                {data.subscription.limits.maxPublishedApps === -1
-                  ? 'Unlimited'
-                  : data.subscription.limits.maxPublishedApps}{' '}
-                published apps • {data.subscription.limits.platformFeePercent}% platform fee
-              </p>
-            </div>
-            <Link
-              href="/settings/billing"
-              className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition"
+      {/* Filters */}
+      <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter apps">
+          {FILTERS.filter((f) => f.key === 'all' || counts[f.key]).map((f) => (
+            <button
+              key={f.key}
+              role="tab"
+              aria-selected={filter === f.key}
+              onClick={() => setFilter(f.key)}
+              className={cn(
+                'h-8 rounded-lg px-3 text-sm transition-colors',
+                filter === f.key ? 'bg-ink text-canvas' : 'text-ink-3 hover:bg-surface-2 hover:text-ink',
+              )}
             >
-              Manage Plan
-            </Link>
-          </div>
+              {f.label} <span className={cn('ml-1 font-mono text-xs', filter === f.key ? 'text-canvas/60' : 'text-ink-4')}>{counts[f.key] ?? 0}</span>
+            </button>
+          ))}
         </div>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search apps"
+          aria-label="Search apps"
+          className="h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink placeholder:text-ink-4 focus:border-ink-4 focus:outline-none sm:w-60"
+        />
+      </div>
 
-        {/* Creations Grid */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-2xl font-bold text-white">Your Creations</h2>
-            <Link
-              href="/dashboard"
-              className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition flex items-center gap-2"
-            >
-              <Rocket className="w-4 h-4" />
-              Create New App
-            </Link>
-          </div>
+      {/* Apps */}
+      {data.creations.length === 0 ? (
+        <div className="mt-6 rounded-2xl border border-dashed border-line-strong px-6 py-16 text-center">
+          <p className="font-display text-3xl italic">No apps yet.</p>
+          <p className="mx-auto mt-3 max-w-sm text-sm text-ink-3">Everything you build shows up here, with what it earns and where it&apos;s live.</p>
+          <Link href="/dashboard" className="mt-6 inline-block h-10 rounded-lg bg-ember px-5 text-sm font-medium leading-10 text-white">
+            Build your first app
+          </Link>
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="mt-10 text-center text-sm text-ink-3">Nothing matches. Try another filter or search.</p>
+      ) : (
+        <ul className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+          {rows.map(({ c, kind, name }) => {
+            const href = kind === 'building' || kind === 'stopped' ? `/generate/progress/${c.id}` : `/dashboard/creations/${c.id}`;
+            return (
+              <li key={c.id} className="group grid grid-cols-[88px_1fr] items-center gap-4 p-3 transition-colors hover:bg-canvas/60 md:grid-cols-[112px_minmax(0,1fr)_200px_150px] md:gap-6">
+                <Link href={href} className="block overflow-hidden rounded-lg bg-sunken p-1.5" tabIndex={-1} aria-hidden>
+                  <MiniSketch
+                    prompt={c.prompt}
+                    state={kind === 'building' ? 'filled' : 'done'}
+                    className={cn('rounded border border-line bg-surface', kind === 'stopped' && 'opacity-50 grayscale')}
+                  />
+                </Link>
 
-          {data.creations.length === 0 ? (
-            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl p-12 text-center">
-              <Package className="w-16 h-16 text-gray-500 mx-auto mb-4" />
-              <h3 className="text-xl font-semibold text-white mb-2">No apps yet</h3>
-              <p className="text-gray-400 mb-6">
-                Start creating your first app to see it here
-              </p>
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition"
-              >
-                <Rocket className="w-5 h-5" />
-                Create Your First App
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {data.creations.map((creation) => (
-                <div
-                  key={creation.id}
-                  className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl p-6 hover:border-cyan-500/30 transition group"
-                >
-                  {/* Header */}
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        {getStatusIcon(creation.status)}
-                        <span
-                          className={`px-2 py-1 rounded text-xs font-medium border ${getStatusColor(
-                            creation.status
-                          )}`}
-                        >
-                          {creation.status}
-                        </span>
-                      </div>
-                      <h3 className="text-lg font-semibold text-white mb-1">
-                        {creation.publishedApp?.name ||
-                          creation.managedApp?.name ||
-                          creation.prompt.slice(0, 60) + '...'}
-                      </h3>
-                      <p className="text-sm text-gray-400">
-                        {formatDate(creation.createdAt)} • {creation.filesCount} files
-                      </p>
-                    </div>
+                <div className="min-w-0">
+                  <Link href={href} className="block truncate font-medium hover:underline hover:underline-offset-4">{name}</Link>
+                  <p className="mt-0.5 truncate text-sm text-ink-3">{c.prompt}</p>
+                  <p className="mt-1.5 flex items-center gap-2 text-xs text-ink-3 md:hidden">
+                    <span className={cn('size-1.5 rounded-full', KIND_DOT[kind])} />
+                    {KIND_LABEL[kind]}
+                  </p>
+                  {c.deploymentUrl && (
+                    <p className="mt-1.5 flex min-w-0 items-center gap-2 font-mono text-xs">
+                      <a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="truncate text-ink-2 hover:text-ink">
+                        {c.deploymentUrl.replace(/^https?:\/\//, '')}
+                      </a>
+                      <button onClick={() => copy(c.deploymentUrl!)} className="shrink-0 text-ink-4 hover:text-ink">
+                        {copied === c.deploymentUrl ? 'copied' : 'copy'}
+                      </button>
+                    </p>
+                  )}
+                </div>
+
+                <div className="hidden text-sm md:block">
+                  {c.publishedApp && (
+                    <p className="mb-1 font-mono text-xs text-ink-3">
+                      <span className="text-ink">{money(c.publishedApp.totalRevenue)}</span> · {c.publishedApp.totalCustomers} customers
+                    </p>
+                  )}
+                  {!c.publishedApp && c.managedApp && (
+                    <p className="mb-1 font-mono text-xs text-ink-3">
+                      <span className="text-ink">{c.managedApp.marketplaceViews}</span> views · {c.managedApp.marketplaceInstalls} installs
+                    </p>
+                  )}
+                  <p className="flex items-center gap-2">
+                    <span className={cn('size-1.5 rounded-full', KIND_DOT[kind])} />
+                    {KIND_LABEL[kind]}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-ink-4">
+                    {shortDate(c.createdAt)}{c.filesCount ? ` · ${c.filesCount} files` : ''}
+                  </p>
+                </div>
+
+                <div className="col-span-2 flex items-center justify-between gap-4 md:col-span-1 md:justify-end">
+                  <div className="font-mono text-xs text-ink-3 md:hidden">
+                    {c.publishedApp ? (
+                      <>
+                        <span className="text-ink">{money(c.publishedApp.totalRevenue)}</span> · {c.publishedApp.totalCustomers} customers
+                      </>
+                    ) : c.managedApp ? (
+                      <>
+                        <span className="text-ink">{c.managedApp.marketplaceViews}</span> views · {c.managedApp.marketplaceInstalls} installs
+                      </>
+                    ) : null}
                   </div>
-
-                  {/* Metrics for Published Apps */}
-                  {creation.publishedApp && (
-                    <div className="grid grid-cols-3 gap-4 mb-4 p-3 bg-white/5 rounded-lg">
-                      <div>
-                        <p className="text-xs text-gray-400 mb-1">Revenue</p>
-                        <p className="text-sm font-semibold text-emerald-400">
-                          {formatCurrency(creation.publishedApp.totalRevenue)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-400 mb-1">Customers</p>
-                        <p className="text-sm font-semibold text-cyan-400">
-                          {creation.publishedApp.totalCustomers}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-400 mb-1">MRR</p>
-                        <p className="text-sm font-semibold text-purple-400">
-                          {formatCurrency(creation.publishedApp.monthlyRecurring)}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Metrics for Managed Apps */}
-                  {creation.managedApp && !creation.publishedApp && (
-                    <div className="grid grid-cols-2 gap-4 mb-4 p-3 bg-white/5 rounded-lg">
-                      <div>
-                        <p className="text-xs text-gray-400 mb-1">Views</p>
-                        <p className="text-sm font-semibold text-cyan-400">
-                          {creation.managedApp.marketplaceViews}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-400 mb-1">Installs</p>
-                        <p className="text-sm font-semibold text-purple-400">
-                          {creation.managedApp.marketplaceInstalls}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Deployment URL */}
-                  {creation.deploymentUrl && (
-                    <div className="mb-4 p-3 bg-white/5 rounded-lg">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <Eye className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                          <a
-                            href={creation.deploymentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-sm text-cyan-400 hover:text-cyan-300 truncate"
-                          >
-                            {creation.deploymentUrl}
-                          </a>
-                        </div>
-                        <button
-                          onClick={() => copyToClipboard(creation.deploymentUrl!)}
-                          className="ml-2 p-1 hover:bg-white/10 rounded transition"
-                        >
-                          {copiedUrl === creation.deploymentUrl ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-4 h-4 text-gray-400" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/dashboard/creations/${creation.id}`}
-                      className="flex-1 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition flex items-center justify-center gap-2 text-sm"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                      Manage
-                    </Link>
-
-                    {creation.publishedApp && (
-                      <Link
-                        href={`/dashboard/creations/${creation.id}/analytics`}
-                        className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition flex items-center gap-2 text-sm"
-                      >
-                        <BarChart3 className="w-4 h-4" />
-                        Analytics
-                      </Link>
-                    )}
-
-                    {creation.deploymentUrl && (
-                      <a
-                        href={creation.deploymentUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition flex items-center gap-2 text-sm"
-                      >
-                        <ExternalLink className="w-4 h-4" />
+                  <div className="flex shrink-0 gap-1.5">
+                    {c.deploymentUrl && (
+                      <a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="h-8 rounded-lg border border-line-strong px-3 text-sm leading-8 hover:border-ink-4">
+                        Open
                       </a>
                     )}
+                    <Link href={href} className="h-8 rounded-lg bg-surface-2 px-3 text-sm leading-8 hover:bg-ink/10">
+                      {kind === 'building' ? 'Watch' : kind === 'stopped' ? 'Details' : 'Manage'}
+                    </Link>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-        {/* Recent Activity */}
-        {data.recentActivity.length > 0 && (
-          <div>
-            <h2 className="text-2xl font-bold text-white mb-6">Recent Activity</h2>
-            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl overflow-hidden">
-              <div className="divide-y divide-white/10">
-                {data.recentActivity.map((activity) => (
-                  <div key={activity.id} className="p-4 hover:bg-white/5 transition">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <p className="text-white font-medium">{activity.description}</p>
-                        <p className="text-sm text-gray-400">
-                          {formatDate(activity.createdAt)}
-                        </p>
-                      </div>
-                      <p className="text-emerald-400 font-semibold">
-                        +{formatCurrency(activity.amount)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      {/* Sales */}
+      {data.recentActivity.length > 0 && (
+        <section className="mt-14">
+          <h2 className="text-lg font-semibold tracking-[-0.02em]">Recent sales</h2>
+          <ul className="mt-4 divide-y divide-line rounded-xl border border-line bg-surface">
+            {data.recentActivity.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm">{a.description}</p>
+                  <p className="font-mono text-[11px] text-ink-4">{shortDate(a.createdAt)}</p>
+                </div>
+                <p className="font-mono text-sm tabular-nums text-mint">+{money(a.amount)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

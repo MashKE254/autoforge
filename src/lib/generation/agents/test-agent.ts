@@ -9,15 +9,11 @@
  * - Integration tests for API routes
  * - E2E tests (Playwright) for critical user flows
  *
- * TARGET: 95%+ test coverage by default
- *
- * This is what makes AutoForge better than competitors:
- * - v0.dev: ~60% coverage
- * - bolt.new: ~60% coverage
- * - AutoForge: 95%+ coverage
+ * The generated tests are never run here, so their pass rate and coverage
+ * are unknown.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 import { GeneratedFile } from '../bolt-generator';
 
 // ============================================================================
@@ -630,16 +626,6 @@ it('should rollback on error', async () => {
 // ============================================================================
 
 export class TestAgent {
-  private anthropic: Anthropic;
-
-  constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      throw new Error('ANTHROPIC_API_KEY environment variable is required for TestAgent');
-    }
-    this.anthropic = new Anthropic({ apiKey });
-  }
-
   /**
    * Generate comprehensive tests for all files
    */
@@ -802,9 +788,10 @@ export class TestAgent {
     try {
       const prompt = analysis.testType === 'component' ? COMPONENT_TEST_PROMPT : UNIT_TEST_PROMPT;
 
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 4096,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'low',
+        maxTokens: 16000,
         messages: [
           {
             role: 'user',
@@ -813,7 +800,7 @@ export class TestAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return null;
 
       let testContent = response.text;
@@ -843,9 +830,10 @@ export class TestAgent {
    */
   private async generateIntegrationTest(apiFile: GeneratedFile): Promise<GeneratedFile | null> {
     try {
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 4096,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'low',
+        maxTokens: 16000,
         messages: [
           {
             role: 'user',
@@ -854,7 +842,7 @@ export class TestAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return null;
 
       let testContent = response.text;
@@ -890,9 +878,10 @@ export class TestAgent {
       // Generate E2E tests based on pages
       const pagesDescription = pages.map(p => `- ${p.path}`).join('\n');
 
-      const message = await this.anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8192,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 32000,
         messages: [
           {
             role: 'user',
@@ -901,7 +890,7 @@ export class TestAgent {
         ],
       });
 
-      const response = message.content[0];
+      const response = { type: 'text' as const, text: message.text };
       if (response.type !== 'text') return [];
 
       const testFiles: GeneratedFile[] = [];
@@ -1084,7 +1073,7 @@ export const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, m
   /**
    * Get test file path for a source file
    */
-  private getTestFilePath(sourcePath: string, testType: 'unit' | 'component' | 'integration' | 'e2e'): string {
+  private getTestFilePath(sourcePath: string, testType: FileAnalysis['testType']): string {
     if (testType === 'integration') {
       return sourcePath.replace(/\.ts$/, '.test.ts');
     }

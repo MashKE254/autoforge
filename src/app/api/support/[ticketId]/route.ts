@@ -11,15 +11,16 @@ import { supportService } from '@/services/support-service';
 // GET: Get ticket details
 export async function GET(
   request: NextRequest,
-  { params }: { params: { ticketId: string } }
+  { params }: { params: Promise<{ ticketId: string }> }
 ) {
+  const { ticketId } = await params;
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const ticket = await supportService.getTicket(params.ticketId);
+    const ticket = await supportService.getTicket(ticketId);
 
     if (!ticket) {
       return NextResponse.json({ error: 'Ticket not found' }, { status: 404 });
@@ -46,8 +47,9 @@ export async function GET(
 // POST: Add a message to ticket
 export async function POST(
   request: NextRequest,
-  { params }: { params: { ticketId: string } }
+  { params }: { params: Promise<{ ticketId: string }> }
 ) {
+  const { ticketId } = await params;
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -65,12 +67,12 @@ export async function POST(
     }
 
     // Verify ticket ownership
-    const ticket = await supportService.getTicket(params.ticketId);
+    const ticket = await supportService.getTicket(ticketId);
     if (!ticket || ticket.userId !== session.user.id) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
-    await supportService.addMessage(params.ticketId, content, false, session.user.id);
+    await supportService.addMessage(ticketId, content, false, session.user.id);
 
     return NextResponse.json({
       success: true,

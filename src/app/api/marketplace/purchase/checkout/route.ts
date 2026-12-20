@@ -11,10 +11,12 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { prisma } from '@/lib/prisma';
 import Stripe from 'stripe';
+import { lazySingleton } from '@/lib/lazy-singleton';
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2024-11-20.acacia',
-});
+// Built on first use, so the build doesn't need the key.
+const stripe = lazySingleton(
+  () => new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2025-11-17.clover' })
+);
 
 export async function POST(request: NextRequest) {
   try {

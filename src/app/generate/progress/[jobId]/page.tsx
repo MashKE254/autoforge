@@ -1,82 +1,62 @@
 'use client';
 
-import { use, useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Progress } from '@/components/ui/progress';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  Loader2,
-  CheckCircle,
-  AlertCircle,
-  Clock,
-  Zap,
-  Package,
-  Download,
-  Home,
-  Play
-} from 'lucide-react';
+import { use, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { BuildScreen, promptKey, type BuildStatus } from '@/components/build/build-screen';
 
 interface ProgressData {
-  status: string;
-  progress: number;
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | string;
+  prompt?: string;
+  files?: string[];
   filesGenerated: number;
-  estimatedTimeRemaining: string;
-  errors: Array<{
-    message: string;
-    timestamp: string;
-  }>;
-  startedAt?: string;
-  completedAt?: string;
+  errors: Array<{ message: string; timestamp: string }>;
+  startedAt?: string | null;
+  completedAt?: string | null;
 }
 
-export default function ProgressPage({
-  params
-}: {
-  params: Promise<{ jobId: string }>;
-}) {
+const STATUS: Record<string, BuildStatus> = {
+  PENDING: 'queued',
+  RUNNING: 'running',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+};
+
+export default function ProgressPage({ params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = use(params);
   const [data, setData] = useState<ProgressData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [cachedPrompt, setCachedPrompt] = useState('');
   const [downloading, setDownloading] = useState(false);
-  const router = useRouter();
 
   useEffect(() => {
-    const fetchProgress = async () => {
+    setCachedPrompt(sessionStorage.getItem(promptKey(jobId)) ?? '');
+  }, [jobId]);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
       try {
-        const response = await fetch(`/api/generation/${jobId}/progress`);
+        const response = await fetch(`/api/generation/${jobId}/progress`, { cache: 'no-store' });
         const result = await response.json();
-
-        if (response.ok) {
-          setData(result);
-
-          // Check for completion states and stop polling
-          if (result.status === 'COMPLETED') {
-            clearInterval(interval);
-            console.log('✅ Generation complete! Ready to view workspace.');
-          } else if (result.status === 'FAILED') {
-            clearInterval(interval);
-            console.log('❌ Generation failed.');
-          }
+        if (stopped) return;
+        if (!response.ok) {
+          setLoadError(result.error || 'Could not load this build.');
+          return;
         }
-      } catch (error) {
-        console.error('Failed to fetch progress:', error);
-      } finally {
-        setLoading(false);
+        setData(result);
+        if (result.status === 'COMPLETED' || result.status === 'FAILED') return;
+      } catch {
+        // A dropped request: try again on the next tick.
       }
+      if (!stopped) timer = setTimeout(poll, 2000);
     };
 
-    // Initial fetch
-    fetchProgress();
-
-    // Poll every 2 seconds
-    const interval = setInterval(fetchProgress, 2000);
-
+    poll();
     return () => {
-      if (interval) clearInterval(interval);
+      stopped = true;
+      if (timer) clearTimeout(timer);
     };
   }, [jobId]);
 
@@ -84,23 +64,13 @@ export default function ProgressPage({
     setDownloading(true);
     try {
       const response = await fetch(`/api/generation/${jobId}/download`);
-      
-      if (!response.ok) {
-        throw new Error('Download failed');
-      }
-
-      // Get the blob from response
-      const blob = await response.blob();
-      
-      // Create download link
-      const url = window.URL.createObjectURL(blob);
+      if (!response.ok) throw new Error('Download failed');
+      const url = window.URL.createObjectURL(await response.blob());
       const a = document.createElement('a');
       a.href = url;
       a.download = `application-${jobId.slice(0, 8)}.zip`;
       document.body.appendChild(a);
       a.click();
-      
-      // Cleanup
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (error) {
@@ -111,223 +81,34 @@ export default function ProgressPage({
     }
   };
 
-  const handleOpenWorkspace = () => {
-    router.push(`/generate/result/${jobId}`);
-  };
-
-  if (loading) {
+  if (loadError) {
     return (
-      <div className="min-h-screen">
-        <div className="container mx-auto p-8">
-          <div className="flex flex-col items-center justify-center h-[60vh]">
-            <Loader2 className="w-16 h-16 animate-spin text-violet-400 mb-4" />
-            <h2 className="text-2xl font-semibold mb-2 text-white">Loading...</h2>
-          </div>
+      <div className="grid min-h-screen place-items-center px-6 text-center text-ink">
+        <div className="max-w-sm">
+          <h1 className="text-3xl font-semibold tracking-[-0.035em]">Can&apos;t open this build</h1>
+          <p className="mt-3 text-ink-3">{loadError}</p>
+          <Link href="/dashboard" className="mt-6 inline-block text-sm text-ink underline underline-offset-4">
+            Back to dashboard
+          </Link>
         </div>
       </div>
     );
   }
 
-  if (!data) {
-    return (
-      <div className="min-h-screen">
-        <div className="container mx-auto p-8">
-          <Alert variant="destructive" className="border-red-500/50 bg-red-500/10">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>Failed to load generation progress</AlertDescription>
-          </Alert>
-        </div>
-      </div>
-    );
-  }
-
-  const isGenerating = data.status === 'GENERATING';
-  const isCompleted = data.status === 'COMPLETED';
-  const isFailed = data.status === 'FAILED';
+  const status: BuildStatus = data ? STATUS[data.status] ?? 'running' : 'starting';
+  const failure = data?.errors?.[0]?.message ?? null;
 
   return (
-    <div className="min-h-screen text-white">
-      {/* Background Effects */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-violet-600/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-cyan-600/10 rounded-full blur-3xl" />
-      </div>
-
-      <div className="container mx-auto p-8 max-w-6xl relative z-10">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-2 flex items-center gap-3">
-            <Zap className="w-10 h-10 text-violet-400" />
-            {isGenerating && 'Generating Application...'}
-            {isCompleted && '🎉 Generation Complete!'}
-            {isFailed && 'Generation Failed'}
-          </h1>
-          <p className="text-gray-400 text-lg">
-            {isGenerating && 'Please wait while we create your application'}
-            {isCompleted && 'Your application is ready! Open the AI Workspace to preview and edit.'}
-            {isFailed && 'Something went wrong during generation'}
-          </p>
-        </div>
-
-        {/* Overall Progress */}
-        <Card className="mb-8 border-white/10 bg-white/[0.02] backdrop-blur-xl">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between text-white">
-              <span>Overall Progress</span>
-              <Badge variant={isCompleted ? 'default' : 'secondary'} className={`text-lg px-4 py-1 ${isCompleted ? 'bg-violet-500/20 text-violet-400 border-violet-500/30' : 'bg-white/10 text-gray-400'}`}>
-                {data.progress}%
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Progress value={data.progress} className="h-4 mb-4" />
-
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-6">
-              <div>
-                <p className="text-sm text-gray-500 mb-1">Status</p>
-                <p className="text-2xl font-bold text-white">{data.status}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500 mb-1">Files Generated</p>
-                <p className="text-2xl font-bold text-emerald-400">{data.filesGenerated}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500 mb-1">Time Remaining</p>
-                <p className="text-2xl font-bold text-white">
-                  {isCompleted ? 'Done!' : data.estimatedTimeRemaining || 'Calculating...'}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Action Buttons - Show prominently when complete */}
-        {isCompleted && (
-          <Card className="mb-8 border-emerald-500/50 bg-emerald-500/10 backdrop-blur-xl">
-            <CardContent className="pt-6">
-              <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                <Button
-                  size="lg"
-                  onClick={handleOpenWorkspace}
-                  className="gap-2 text-lg px-8 py-6 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500"
-                >
-                  <Play className="w-5 h-5" />
-                  Open AI Workspace
-                </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={handleDownload}
-                  disabled={downloading}
-                  className="gap-2 border-white/10 hover:bg-white/[0.05] text-white"
-                >
-                  {downloading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Download className="w-4 h-4" />
-                  )}
-                  Download ZIP
-                </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => router.push('/dashboard')}
-                  className="gap-2 border-white/10 hover:bg-white/[0.05] text-white"
-                >
-                  <Home className="w-4 h-4" />
-                  Dashboard
-                </Button>
-              </div>
-              <p className="text-center text-sm text-gray-400 mt-4">
-                The AI Workspace includes a live preview, code editor, and AI chat to modify your app.
-              </p>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Generation Status */}
-        <Card className="mb-8 border-white/10 bg-white/[0.02] backdrop-blur-xl">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-white">
-              <Package className="w-5 h-5" />
-              Generation Status
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="flex items-center gap-3 p-4 bg-white/[0.05] rounded-lg border border-white/10">
-                {isCompleted ? (
-                  <CheckCircle className="w-6 h-6 text-emerald-400" />
-                ) : isGenerating ? (
-                  <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
-                ) : isFailed ? (
-                  <AlertCircle className="w-6 h-6 text-red-400" />
-                ) : (
-                  <Clock className="w-6 h-6 text-gray-500" />
-                )}
-                <div className="flex-1">
-                  <p className="font-medium text-white text-lg">
-                    {isCompleted && 'Generation Completed Successfully'}
-                    {isGenerating && 'Generating Your Application...'}
-                    {isFailed && 'Generation Failed'}
-                    {!isCompleted && !isGenerating && !isFailed && 'Preparing...'}
-                  </p>
-                  <p className="text-sm text-gray-400 mt-1">
-                    {data.filesGenerated} file{data.filesGenerated !== 1 ? 's' : ''} generated
-                  </p>
-                </div>
-                <div className="text-right">
-                  <Badge
-                    variant={isCompleted ? 'default' : 'secondary'}
-                    className={`${isCompleted ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-white/10 text-gray-400'}`}
-                  >
-                    {data.status}
-                  </Badge>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Errors Section */}
-        {data.errors && data.errors.length > 0 && (
-          <Card className="mb-8 border-red-500/50 bg-white/[0.02] backdrop-blur-xl">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-red-400">
-                <AlertCircle className="w-5 h-5" />
-                Errors ({data.errors.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ScrollArea className="h-[200px]">
-                <div className="space-y-2">
-                  {data.errors.map((error, index) => (
-                    <Alert key={index} variant="destructive" className="border-red-500/50 bg-red-500/10">
-                      <AlertDescription className="text-red-400">
-                        {error.message || 'Unknown error'}
-                      </AlertDescription>
-                    </Alert>
-                  ))}
-                </div>
-              </ScrollArea>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Bottom Actions for non-complete states */}
-        {!isCompleted && (
-          <div className="flex justify-center gap-4">
-            <Button
-              variant="outline"
-              onClick={() => router.push('/dashboard')}
-              className="gap-2 border-white/10 hover:bg-white/[0.05] text-white"
-            >
-              <Home className="w-4 h-4" />
-              Back to Dashboard
-            </Button>
-          </div>
-        )}
-      </div>
-    </div>
+    <BuildScreen
+      prompt={data?.prompt || cachedPrompt}
+      status={status}
+      startedAt={data?.startedAt ? new Date(data.startedAt).getTime() : undefined}
+      completedAt={data?.completedAt ? new Date(data.completedAt).getTime() : undefined}
+      files={data?.files ?? []}
+      error={failure}
+      jobId={jobId}
+      onDownload={handleDownload}
+      downloading={downloading}
+    />
   );
 }

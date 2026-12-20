@@ -1,22 +1,13 @@
 /**
- * Workspace Redirect Route
- * 
- * File: src/app/workspace/[jobId]/page.tsx
- * 
- * This route redirects to the actual job page.
- * It exists because some parts of the app redirect to /workspace/[jobId]
- * but the actual workspace is at /job/[jobId]
+ * Old workspace URL, kept so existing links keep working.
  */
-
 import { redirect } from 'next/navigation';
 
 interface PageProps {
   params: Promise<{ jobId: string }>;
 }
 
-export default async function WorkspaceRedirect({ params }: PageProps) {
+export default async function LegacyWorkspaceRedirect({ params }: PageProps) {
   const { jobId } = await params;
-  
-  // Redirect to the actual job page which has the AI Workspace
-  redirect(`/job/${jobId}`);
+  redirect(`/generate/result/${jobId}`);
 }

@@ -12,9 +12,8 @@
  * 6. Added Recharts import reminder to prevent missing import errors
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { streamMessage, finishStream } from '../ai/claude';
 
-import { prisma } from '../prisma';
 import { GeneratedFile, GenerationResult, StreamCallbacks } from './bolt-generator';
 
 // ============================================================================
@@ -170,40 +169,25 @@ Generate ALL files now, starting with package.json and app/page.tsx:`;
 // ============================================================================
 
 export class WorkflowGenerator {
-  private client: Anthropic;
-  
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
   
   async generate(
     prompt: string,
-    jobId?: string,
     callbacks?: StreamCallbacks
   ): Promise<GenerationResult> {
     console.log('🔄 Workflow generation starting...');
     console.log(`   Prompt: "${prompt.slice(0, 100)}..."`);
     
     try {
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'RUNNING',
-            generationStartedAt: new Date(),
-          }
-        });
-      }
       
       callbacks?.onProgress?.('🔄 Generating workflow system (streaming)...');
       
       // Use streaming to avoid timeout
       let responseText = '';
       
-      const stream = this.client.messages.stream({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 16000,
-        temperature: 0.7,
+      const stream = streamMessage({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 128000,
         system: WORKFLOW_SYSTEM_PROMPT,
         messages: [{
           role: 'user',
@@ -217,6 +201,9 @@ export class WorkflowGenerator {
           responseText += event.delta.text;
         }
       }
+
+      // Throws ClaudeRefusalError if the model declined
+      await finishStream(stream);
       
       callbacks?.onProgress?.('📦 Parsing workflow files...');
       
@@ -233,36 +220,6 @@ export class WorkflowGenerator {
         callbacks?.onFileComplete?.(f.path, f.content);
       });
       
-      if (jobId) {
-        callbacks?.onProgress?.('💾 Saving workflow files...');
-        
-        await prisma.generatedFile.deleteMany({
-          where: { generationJobId: jobId }
-        });
-        
-        for (const file of files) {
-          await prisma.generatedFile.create({
-            data: {
-              generationJobId: jobId,
-              path: file.path,
-              content: file.content,
-              language: file.language,
-            }
-          });
-        }
-        
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'COMPLETED',
-            completedModules: files.length,
-            totalModules: files.length,
-            generationCompletedAt: new Date()
-          }
-        });
-        
-        console.log(`✅ Saved ${files.length} workflow files to database`);
-      }
       
       callbacks?.onProgress?.('✅ Workflow generation complete!');
       
@@ -277,15 +234,6 @@ export class WorkflowGenerator {
       
       callbacks?.onError?.(errorMessage);
       
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'FAILED',
-            errorLog: errorMessage
-          }
-        });
-      }
       
       return {
         success: false,

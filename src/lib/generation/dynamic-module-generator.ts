@@ -9,7 +9,7 @@
  * Replaces the old hardcoded module system with AI-powered generation.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../ai/claude';
 
 
 // ============================================================================
@@ -185,24 +185,20 @@ CODE QUALITY:
 // ============================================================================
 
 export class DynamicModuleGenerator {
-  private client: Anthropic;
   private totalInputTokens = 0;
   private totalOutputTokens = 0;
 
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
-
   /**
    * Calculate cost based on token usage
-   * Sonnet 4: $3/M input, $15/M output
-   * Haiku 3.5: $0.25/M input, $1.25/M output
+   * Sonnet 5.5: $2/M input, $10/M output
+   * Haiku 5.5: $0.10/M input, $0.50/M output (prompts up to 100K tokens)
+   * Estimates only: they assume the default models in src/lib/ai/claude.ts.
    */
   private calculateCost(inputTokens: number, outputTokens: number, model: 'sonnet' | 'haiku'): number {
     if (model === 'haiku') {
-      return (inputTokens / 1_000_000 * 0.25) + (outputTokens / 1_000_000 * 1.25);
+      return (inputTokens / 1_000_000 * 0.10) + (outputTokens / 1_000_000 * 0.50);
     }
-    return (inputTokens / 1_000_000 * 3) + (outputTokens / 1_000_000 * 15);
+    return (inputTokens / 1_000_000 * 2) + (outputTokens / 1_000_000 * 10);
   }
 
   /**
@@ -291,10 +287,10 @@ export class DynamicModuleGenerator {
     }>;
     tokensUsed: { input: number; output: number };
   }> {
-    const response = await this.client.messages.create({
-      model: 'claude-3-5-haiku-20241022', // Use Haiku 3.5 for analysis (5x cheaper than Sonnet)
-      max_tokens: 2000, // Reduced from 4000 (analysis needs less)
-      temperature: 0.3,
+    const response = await generateText({
+      tier: 'fast',
+      effort: 'low',
+      maxTokens: 8000,
       system: [
         {
           type: 'text',
@@ -309,10 +305,10 @@ export class DynamicModuleGenerator {
     });
 
     // Track token usage
-    this.totalInputTokens += response.usage.input_tokens;
-    this.totalOutputTokens += response.usage.output_tokens;
+    this.totalInputTokens += response.usage.inputTokens;
+    this.totalOutputTokens += response.usage.outputTokens;
 
-    const content = response.content[0];
+    const content = { type: 'text' as const, text: response.text };
     if (content.type !== 'text') {
       throw new Error('Unexpected response type from Claude');
     }
@@ -324,8 +320,8 @@ export class DynamicModuleGenerator {
       return {
         modules: [],
         tokensUsed: {
-          input: response.usage.input_tokens,
-          output: response.usage.output_tokens,
+          input: response.usage.inputTokens,
+          output: response.usage.outputTokens,
         },
       };
     }
@@ -345,8 +341,8 @@ export class DynamicModuleGenerator {
       return {
         modules: normalizedModules,
         tokensUsed: {
-          input: response.usage.input_tokens,
-          output: response.usage.output_tokens,
+          input: response.usage.inputTokens,
+          output: response.usage.outputTokens,
         },
       };
     } catch (parseError) {
@@ -355,8 +351,8 @@ export class DynamicModuleGenerator {
       return {
         modules: [],
         tokensUsed: {
-          input: response.usage.input_tokens,
-          output: response.usage.output_tokens,
+          input: response.usage.inputTokens,
+          output: response.usage.outputTokens,
         },
       };
     }
@@ -390,10 +386,10 @@ ${originalPrompt}
 
 Generate production-ready TypeScript code for this integration. Include all necessary files, types, and handlers.`;
 
-    const response = await this.client.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 4000, // Reduced from 8000 (modules are focused, don't need huge outputs)
-      temperature: 0.5,
+    const response = await generateText({
+      tier: 'generation',
+      effort: 'medium',
+      maxTokens: 32000,
       system: [
         {
           type: 'text',
@@ -408,10 +404,10 @@ Generate production-ready TypeScript code for this integration. Include all nece
     });
 
     // Track token usage
-    this.totalInputTokens += response.usage.input_tokens;
-    this.totalOutputTokens += response.usage.output_tokens;
+    this.totalInputTokens += response.usage.inputTokens;
+    this.totalOutputTokens += response.usage.outputTokens;
 
-    const content = response.content[0];
+    const content = { type: 'text' as const, text: response.text };
     if (content.type !== 'text') {
       throw new Error('Unexpected response type from Claude');
     }

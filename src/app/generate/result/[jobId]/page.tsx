@@ -6,12 +6,16 @@
  * Shows the AI Workspace with generated files
  */
 
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { prisma } from '@/lib/prisma';
 import AIWorkspace from '@/components/ai-workspace';
+import type { QualityReport } from '@/lib/generation/quality-report';
 
 interface PageProps {
   params: Promise<{ jobId: string }>;
+  searchParams: Promise<{ file?: string | string[] }>;
 }
 
 interface PlanStep {
@@ -20,12 +24,19 @@ interface PlanStep {
   [key: string]: unknown;
 }
 
-export default async function ResultPage({ params }: PageProps) {
+export default async function ResultPage({ params, searchParams }: PageProps) {
   const { jobId } = await params;
+  // ?file=path opens the workspace on that file (links from the app details page).
+  const { file } = await searchParams;
 
-  // Fetch job and files
-  const job = await prisma.generationJob.findUnique({
-    where: { id: jobId },
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.email) {
+    redirect(`/login?from=/generate/result/${jobId}`);
+  }
+
+  // Fetch the job only if it belongs to the signed-in user
+  const job = await prisma.generationJob.findFirst({
+    where: { id: jobId, user: { email: session.user.email } },
     include: {
       files: {
         orderBy: { path: 'asc' },
@@ -35,6 +46,9 @@ export default async function ResultPage({ params }: PageProps) {
 
   if (!job) {
     notFound();
+  }
+  if (job.status !== 'COMPLETED') {
+    redirect(`/generate/progress/${jobId}`);
   }
 
   // Transform files
@@ -65,8 +79,12 @@ export default async function ResultPage({ params }: PageProps) {
     <AIWorkspace
       plan={plan}
       projectName={projectName}
+      prompt={job.prompt}
+      initialFile={typeof file === 'string' ? file : undefined}
       jobId={jobId}
       initialFiles={initialFiles}
+      generationMode={job.generationMode === 'SINGLE_USER' ? 'PERSONAL' : job.generationMode}
+      qualityReport={job.qualityReport as QualityReport | null}
     />
   );
 }

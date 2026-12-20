@@ -12,18 +12,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
-import {
-  ExternalLink,
-  Settings,
-  Calendar,
-  DollarSign,
-  Check,
-  AlertCircle,
-  Sparkles,
-  CreditCard,
-  User,
-  Zap,
-} from 'lucide-react';
+import { Settings, Check, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -74,14 +63,14 @@ export default async function CustomerPortal() {
   const cancelledSubscriptions = subscriptions.filter(s => s.status === 'CANCELLED');
 
   return (
-    <div className="min-h-screen text-white">
+    <div className="min-h-screen text-ink">
       {/* Header */}
-      <section className="border-b border-white/10 bg-gradient-to-b from-white/[0.02] to-transparent">
+      <section className="border-b border-line">
         <div className="container mx-auto px-6 max-w-6xl py-12">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-4xl md:text-5xl font-bold mb-2">My Apps</h1>
-              <p className="text-xl text-gray-400">
+              <h1 className="text-4xl md:text-5xl font-semibold tracking-[-0.035em] mb-2">My Apps</h1>
+              <p className="text-xl text-ink-3">
                 {activeSubscriptions.length} {activeSubscriptions.length === 1 ? 'app' : 'apps'} ready to use
               </p>
             </div>
@@ -97,13 +86,11 @@ export default async function CustomerPortal() {
                   className="rounded-full"
                 />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-violet-500 to-purple-500 flex items-center justify-center">
-                  <User className="w-6 h-6 text-white" />
-                </div>
+                null
               )}
               <div className="text-right">
                 <p className="font-semibold">{user.name || 'User'}</p>
-                <p className="text-sm text-gray-500">{user.email}</p>
+                <p className="text-sm text-ink-4">{user.email}</p>
               </div>
             </div>
           </div>
@@ -130,21 +117,19 @@ export default async function CustomerPortal() {
                   return (
                     <div
                       key={subscription.id}
-                      className="group relative bg-white/[0.02] border border-white/10 rounded-2xl overflow-hidden hover:bg-white/[0.05] hover:border-white/20 transition-all"
+                      className="group relative bg-surface border border-line rounded-2xl overflow-hidden hover:bg-surface-2 hover:border-line-strong transition-all"
                     >
                       {/* App preview */}
-                      {app.logoUrl || app.screenshotUrls?.[0] ? (
-                        <div className="h-48 bg-gradient-to-br from-violet-500/10 to-purple-500/10 overflow-hidden">
+                      {app.logoUrl ? (
+                        <div className="h-48 bg-ember/10 overflow-hidden">
                           <img
-                            src={app.logoUrl || app.screenshotUrls?.[0]}
+                            src={app.logoUrl}
                             alt={app.name}
                             className="w-full h-full object-cover"
                           />
                         </div>
                       ) : (
-                        <div className="h-48 bg-gradient-to-br from-violet-500/10 to-purple-500/10 flex items-center justify-center">
-                          <Sparkles className="w-16 h-16 text-violet-400" />
-                        </div>
+                        null
                       )}
 
                       {/* Content */}
@@ -152,21 +137,19 @@ export default async function CustomerPortal() {
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex-1">
                             <h3 className="text-lg font-semibold mb-1">{app.name}</h3>
-                            <p className="text-sm text-gray-400 line-clamp-2 mb-3">
+                            <p className="text-sm text-ink-3 line-clamp-2 mb-3">
                               {app.description}
                             </p>
                           </div>
 
                           {/* Status badge */}
-                          <div className="flex items-center gap-1 px-2 py-1 bg-green-500/10 border border-green-500/20 rounded-lg text-xs text-green-400 ml-3">
-                            <Check className="w-3 h-3" />
+                          <div className="flex items-center gap-1 px-2 py-1 bg-mint/10 border border-mint/20 rounded-lg text-xs text-mint ml-3">
                             Active
                           </div>
                         </div>
 
                         {/* Pricing info */}
-                        <div className="flex items-center gap-2 text-sm text-gray-500 mb-4 pb-4 border-b border-white/10">
-                          <DollarSign className="w-4 h-4" />
+                        <div className="flex items-center gap-2 text-sm text-ink-4 mb-4 pb-4 border-b border-line">
                           {app.pricingModel === 'FREE' ? (
                             'Free'
                           ) : app.pricingModel === 'SUBSCRIPTION' ? (
@@ -175,7 +158,6 @@ export default async function CustomerPortal() {
                             `$${app.oneTimePrice} one-time`
                           )}
                           <span className="mx-2">•</span>
-                          <Calendar className="w-4 h-4" />
                           Since {new Date(subscription.startedAt).toLocaleDateString()}
                         </div>
 
@@ -186,19 +168,16 @@ export default async function CustomerPortal() {
                               href={app.deploymentUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-600 to-purple-600 text-white rounded-xl font-semibold hover:from-violet-500 hover:to-purple-500 transition-all"
+                              className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-ember text-white rounded-xl font-semibold transition-all"
                             >
-                              <Zap className="w-4 h-4" />
                               Open App
                             </a>
                           )}
 
                           <Link
                             href={`/portal/app/${app.id}`}
-                            className="px-4 py-3 bg-white/[0.05] border border-white/10 rounded-xl hover:bg-white/[0.10] hover:border-white/20 transition-all"
-                          >
-                            <Settings className="w-5 h-5" />
-                          </Link>
+                            className="px-4 py-3 bg-surface border border-line rounded-xl hover:bg-surface-2 hover:border-line-strong transition-all"
+                          >Open</Link>
                         </div>
                       </div>
                     </div>
@@ -209,16 +188,12 @@ export default async function CustomerPortal() {
           ) : (
             /* Empty state */
             <div className="text-center py-20">
-              <div className="inline-flex items-center justify-center w-24 h-24 rounded-2xl bg-white/[0.05] border border-white/10 mb-6">
-                <Sparkles className="w-12 h-12 text-gray-500" />
-              </div>
               <h3 className="text-2xl font-bold mb-3">No apps yet</h3>
-              <p className="text-gray-400 mb-8 max-w-md mx-auto">
+              <p className="text-ink-3 mb-8 max-w-md mx-auto">
                 Browse the marketplace to find apps that help you work faster
               </p>
               <Link href="/marketplace">
-                <Button className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500">
-                  <Sparkles className="w-4 h-4 mr-2" />
+                <Button className="bg-ember">
                   Browse Marketplace
                 </Button>
               </Link>
@@ -228,46 +203,37 @@ export default async function CustomerPortal() {
           {/* Account Management */}
           {activeSubscriptions.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
-              <div className="p-6 bg-white/[0.02] border border-white/10 rounded-2xl">
-                <div className="w-12 h-12 rounded-xl bg-violet-500/20 flex items-center justify-center mb-4">
-                  <CreditCard className="w-6 h-6 text-violet-400" />
-                </div>
+              <div className="p-6 bg-surface border border-line rounded-2xl">
                 <h3 className="font-semibold mb-2">Billing</h3>
-                <p className="text-sm text-gray-400 mb-4">
+                <p className="text-sm text-ink-3 mb-4">
                   Manage your payment methods and invoices
                 </p>
                 <Link href="/portal/billing">
-                  <Button variant="outline" size="sm" className="w-full border-white/10 hover:bg-white/[0.05]">
+                  <Button variant="outline" size="sm" className="w-full border-line hover:bg-surface-2">
                     View Billing
                   </Button>
                 </Link>
               </div>
 
-              <div className="p-6 bg-white/[0.02] border border-white/10 rounded-2xl">
-                <div className="w-12 h-12 rounded-xl bg-blue-500/20 flex items-center justify-center mb-4">
-                  <Settings className="w-6 h-6 text-blue-400" />
-                </div>
+              <div className="p-6 bg-surface border border-line rounded-2xl">
                 <h3 className="font-semibold mb-2">Account Settings</h3>
-                <p className="text-sm text-gray-400 mb-4">
+                <p className="text-sm text-ink-3 mb-4">
                   Update your profile and preferences
                 </p>
                 <Link href="/settings">
-                  <Button variant="outline" size="sm" className="w-full border-white/10 hover:bg-white/[0.05]">
+                  <Button variant="outline" size="sm" className="w-full border-line hover:bg-surface-2">
                     Settings
                   </Button>
                 </Link>
               </div>
 
-              <div className="p-6 bg-white/[0.02] border border-white/10 rounded-2xl">
-                <div className="w-12 h-12 rounded-xl bg-green-500/20 flex items-center justify-center mb-4">
-                  <Sparkles className="w-6 h-6 text-green-400" />
-                </div>
+              <div className="p-6 bg-surface border border-line rounded-2xl">
                 <h3 className="font-semibold mb-2">Get More Apps</h3>
-                <p className="text-sm text-gray-400 mb-4">
+                <p className="text-sm text-ink-3 mb-4">
                   Discover new tools in the marketplace
                 </p>
                 <Link href="/marketplace">
-                  <Button variant="outline" size="sm" className="w-full border-white/10 hover:bg-white/[0.05]">
+                  <Button variant="outline" size="sm" className="w-full border-line hover:bg-surface-2">
                     Browse Apps
                   </Button>
                 </Link>
@@ -278,7 +244,7 @@ export default async function CustomerPortal() {
           {/* Cancelled subscriptions */}
           {cancelledSubscriptions.length > 0 && (
             <div>
-              <h2 className="text-xl font-bold mb-6 text-gray-400">Cancelled</h2>
+              <h2 className="text-xl font-bold mb-6 text-ink-3">Cancelled</h2>
 
               <div className="space-y-4">
                 {cancelledSubscriptions.map((subscription) => {
@@ -287,7 +253,7 @@ export default async function CustomerPortal() {
                   return (
                     <div
                       key={subscription.id}
-                      className="flex items-center justify-between p-6 bg-white/[0.02] border border-white/10 rounded-xl"
+                      className="flex items-center justify-between p-6 bg-surface border border-line rounded-xl"
                     >
                       <div className="flex items-center gap-4">
                         {app.logoUrl ? (
@@ -297,24 +263,22 @@ export default async function CustomerPortal() {
                             className="w-12 h-12 rounded-lg object-cover"
                           />
                         ) : (
-                          <div className="w-12 h-12 rounded-lg bg-gray-700 flex items-center justify-center">
-                            <Sparkles className="w-6 h-6 text-gray-500" />
-                          </div>
+                          null
                         )}
 
                         <div>
-                          <h3 className="font-semibold text-gray-300">{app.name}</h3>
-                          <p className="text-sm text-gray-500">
+                          <h3 className="font-semibold text-ink-2">{app.name}</h3>
+                          <p className="text-sm text-ink-4">
                             Cancelled on{' '}
-                            {subscription.endedAt
-                              ? new Date(subscription.endedAt).toLocaleDateString()
+                            {subscription.cancelledAt
+                              ? new Date(subscription.cancelledAt).toLocaleDateString()
                               : 'Unknown'}
                           </p>
                         </div>
                       </div>
 
                       <Link href={`/marketplace/${app.slug}`}>
-                        <Button variant="outline" size="sm" className="border-white/10">
+                        <Button variant="outline" size="sm" className="border-line">
                           Reactivate
                         </Button>
                       </Link>
@@ -341,15 +305,14 @@ function PurchaseSuccessBanner() {
   if (purchaseStatus !== 'success') return null;
 
   return (
-    <div className="bg-green-500/10 border-y border-green-500/20">
+    <div className="bg-mint/10 border-y border-mint/20">
       <div className="container mx-auto px-6 max-w-6xl py-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-green-500/20 flex items-center justify-center">
-            <Check className="w-5 h-5 text-green-400" />
+          <div className="w-10 h-10 rounded-full bg-mint/20 flex items-center justify-center">
           </div>
           <div>
-            <h3 className="font-semibold text-green-400">Purchase successful!</h3>
-            <p className="text-sm text-gray-400">Your new app is ready to use</p>
+            <h3 className="font-semibold text-mint">Purchase successful!</h3>
+            <p className="text-sm text-ink-3">Your new app is ready to use</p>
           </div>
         </div>
       </div>

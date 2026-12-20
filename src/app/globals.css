@@ -1,47 +1,143 @@
 /**
- * AutoForge Global Styles - v0.dev/bolt.new Style
- * 
- * File: src/app/globals.css
- * 
- * Tailwind CSS v4 compatible - Premium dark theme
+ * AutoForge design system: "Forge"
+ *
+ * Warm paper by day, near-black by night, one accent (ember) for the action
+ * that makes something. Status colours (sky, mint, sun, danger) only carry
+ * meaning; they are never decoration. No gradients, glows or blur.
+ *
+ * Every page uses the semantic tokens below (bg-canvas, bg-surface,
+ * text-ink, text-ink-3, border-line, text-ember, ...), so both themes work
+ * everywhere. Don't use raw white/black/gray classes in new UI.
  */
 
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================
-   CSS VARIABLES & THEME
+   THEME VALUES
    ============================================ */
 
-@theme {
-  /* Colors */
-  --color-background: #0A0A0B;
-  --color-foreground: #FAFAFA;
-  --color-card: #1A1A1C;
-  --color-card-foreground: #FAFAFA;
-  --color-primary: #8B5CF6;
-  --color-primary-foreground: #FFFFFF;
-  --color-secondary: #27272A;
-  --color-secondary-foreground: #FAFAFA;
-  --color-muted: #27272A;
-  --color-muted-foreground: #A1A1AA;
-  --color-accent: #27272A;
-  --color-accent-foreground: #FAFAFA;
-  --color-destructive: #DC2626;
-  --color-destructive-foreground: #FAFAFA;
-  --color-border: #27272A;
-  --color-input: #27272A;
-  --color-ring: #8B5CF6;
+:root {
+  /* Surfaces */
+  --canvas: #f6f4ef;
+  --surface: #ffffff;
+  --surface-2: #f0ede6;
+  --sunken: #ebe8e0;
 
-  /* Animations */
-  --animate-fade-in: fadeIn 0.5s ease-out forwards;
-  --animate-fade-in-up: fadeInUp 0.5s ease-out forwards;
-  --animate-scale-in: scaleIn 0.3s ease-out forwards;
-  --animate-blob: blob 7s infinite;
+  /* Ink (text) */
+  --ink: #15130f;
+  --ink-2: #3a362f;
+  --ink-3: #686358;
+  --ink-4: #8a8478;
 
-  /* Radius */
-  --radius-lg: 0.75rem;
-  --radius-md: 0.5rem;
-  --radius-sm: 0.25rem;
+  /* Lines */
+  --line: rgb(21 19 15 / 0.09);
+  --line-strong: rgb(21 19 15 / 0.17);
+
+  /* Colour */
+  --ember: #e8490f;
+  --sky: #1f6feb;
+  --mint: #0b9466;
+  --sun: #b87d00;
+  --danger: #d92d20;
+
+  /* Depth */
+  --shadow-color: 30 20 10;
+
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #0d0c0a;
+  --surface: #161512;
+  --surface-2: #1f1d19;
+  --sunken: #090807;
+
+  --ink: #f4f1ea;
+  --ink-2: #d2cdc2;
+  --ink-3: #9d978b;
+  --ink-4: #6d685e;
+
+  --line: rgb(255 248 235 / 0.08);
+  --line-strong: rgb(255 248 235 / 0.16);
+
+  --ember: #ff6a2b;
+  --sky: #63a4ff;
+  --mint: #3ddc97;
+  --sun: #ffc23d;
+  --danger: #ff6b5e;
+
+  --shadow-color: 0 0 0;
+
+  color-scheme: dark;
+}
+
+/* ============================================
+   TAILWIND TOKENS
+   ============================================ */
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-sunken: var(--sunken);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-ember: var(--ember);
+  --color-sky: var(--sky);
+  --color-mint: var(--mint);
+  --color-sun: var(--sun);
+  --color-danger: var(--danger);
+
+  /* shadcn/ui names, mapped onto the same tokens */
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--canvas);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--ink-3);
+  --color-accent: var(--surface-2);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--ember);
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-display: var(--font-instrument), ui-serif, Georgia, serif;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 2rem;
+
+  --shadow-soft: 0 1px 2px rgb(var(--shadow-color) / 0.06), 0 8px 24px -12px rgb(var(--shadow-color) / 0.18);
+  --shadow-lift: 0 2px 4px rgb(var(--shadow-color) / 0.06), 0 24px 48px -20px rgb(var(--shadow-color) / 0.35);
+
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-fade-in: fadeIn 0.4s var(--ease-out-expo) both;
+  --animate-scale-in: scaleIn 0.18s var(--ease-out-expo) both;
+  --animate-blink: blink 1s step-end infinite;
 }
 
 /* ============================================
@@ -53,33 +149,13 @@
   to { opacity: 1; }
 }
 
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes scaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
 }
 
-@keyframes blob {
-  0% { transform: translate(0px, 0px) scale(1); }
-  33% { transform: translate(30px, -50px) scale(1.1); }
-  66% { transform: translate(-20px, 20px) scale(0.9); }
-  100% { transform: translate(0px, 0px) scale(1); }
+@keyframes blink {
+  50% { opacity: 0; }
 }
 
 @keyframes shimmer {
@@ -87,184 +163,154 @@
   100% { background-position: 200% 0; }
 }
 
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+
 /* ============================================
-   BASE STYLES
+   BASE
    ============================================ */
 
 * {
-  border-color: var(--color-border);
+  border-color: var(--line);
 }
 
 html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body {
-  background-color: var(--color-background);
-  color: var(--color-foreground);
-  font-feature-settings: "rlig" 1, "calt" 1;
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-feature-settings: "ss01" 1, "cv11" 1;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 ::selection {
-  background-color: rgb(139 92 246 / 0.3);
-  color: white;
+  background-color: color-mix(in oklab, var(--ember) 28%, transparent);
+  color: var(--ink);
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+h1, h2, h3, h4 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+p {
+  text-wrap: pretty;
 }
 
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgb(255 255 255 / 0.1);
-  border-radius: 4px;
+  background: var(--line-strong);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
 }
+::-webkit-scrollbar-thumb:hover { background-color: var(--ink-4); }
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgb(255 255 255 / 0.2);
-}
-
-/* Firefox scrollbar */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.1) transparent;
-}
-
-/* ============================================
-   ANIMATION UTILITY CLASSES
-   ============================================ */
-
-.animate-fade-in {
-  animation: fadeIn 0.5s ease-out forwards;
-}
-
-.animate-fade-in-up {
-  animation: fadeInUp 0.5s ease-out forwards;
-}
-
-.animate-scale-in {
-  animation: scaleIn 0.3s ease-out forwards;
-}
-
-.animate-blob {
-  animation: blob 7s infinite;
-}
-
-.animation-delay-100 {
-  animation-delay: 0.1s;
-  animation-fill-mode: both;
-}
-
-.animation-delay-200 {
-  animation-delay: 0.2s;
-  animation-fill-mode: both;
-}
-
-.animation-delay-300 {
-  animation-delay: 0.3s;
-  animation-fill-mode: both;
-}
-
-.animation-delay-400 {
-  animation-delay: 0.4s;
-  animation-fill-mode: both;
-}
-
-.animation-delay-2000 {
-  animation-delay: 2s;
-}
-
-.animation-delay-4000 {
-  animation-delay: 4s;
+/* In the base layer so components can override it (e.g. outline-none). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ember);
+    outline-offset: 2px;
+  }
 }
 
 /* ============================================
-   UTILITY CLASSES
+   UTILITIES
    ============================================ */
 
-/* Glow effect */
-.glow {
-  box-shadow: 0 0 20px rgb(139 92 246 / 0.3);
+/* Hairline grid, Linear-style. */
+.bg-grid-faint {
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--line) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--line) 55%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
-.glow-lg {
-  box-shadow: 0 0 40px rgb(139 92 246 / 0.4);
+.bg-grid {
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 56px 56px;
 }
 
-/* Glass effect */
+/* Cards: quiet hover. */
+.card-lift {
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+.card-lift:hover {
+  border-color: var(--line-strong);
+}
+
+/* Glass bar. */
 .glass {
-  background: rgb(255 255 255 / 0.05);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgb(255 255 255 / 0.1);
+  background: color-mix(in oklab, var(--canvas) 72%, transparent);
+  backdrop-filter: saturate(1.6) blur(16px);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
 }
 
-.glass-hover:hover {
-  background: rgb(255 255 255 / 0.1);
-  border-color: rgb(255 255 255 / 0.2);
+/* Keyboard hint, ⌘K style. */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.35rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  background: var(--surface);
+  color: var(--ink-3);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.7rem;
+  line-height: 1;
 }
 
-/* Gradient text */
-.gradient-text {
-  background: linear-gradient(to right, #a78bfa, #818cf8, #22d3ee);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* Shimmer effect */
 .shimmer {
-  background: linear-gradient(
-    90deg,
-    rgb(255 255 255 / 0) 0%,
-    rgb(255 255 255 / 0.05) 50%,
-    rgb(255 255 255 / 0) 100%
-  );
+  background: linear-gradient(90deg, transparent 0%, var(--line) 50%, transparent 100%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
 }
 
-/* Skeleton loading */
 .skeleton {
-  background: rgb(255 255 255 / 0.05);
+  background: var(--surface-2);
   border-radius: 0.5rem;
   animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+.transition-smooth { transition: all 0.2s ease-out; }
+
+/* Landing-page cursors; positions are % of the canvas. */
+.cursor-a { animation: cursorA 10s ease-in-out infinite; }
+.cursor-b { animation: cursorB 12s ease-in-out infinite; }
+.cursor-c { animation: cursorC 9s ease-in-out infinite; }
+@keyframes cursorA {
+  0%, 100% { left: 12%; top: 34%; }
+  40% { left: 8%; top: 66%; }
+  70% { left: 20%; top: 82%; }
+}
+@keyframes cursorB {
+  0%, 100% { left: 56%; top: 30%; }
+  45% { left: 78%; top: 44%; }
+}
+@keyframes cursorC {
+  0%, 100% { left: 70%; top: 64%; }
+  50% { left: 44%; top: 74%; }
 }
 
 /* ============================================
-   FOCUS STYLES
-   ============================================ */
-
-:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--color-background), 0 0 0 4px rgb(139 92 246 / 0.5);
-}
-
-/* ============================================
-   TRANSITIONS
-   ============================================ */
-
-.transition-smooth {
-  transition: all 0.2s ease-out;
-}
-
-.transition-bounce {
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* ============================================
-   MONACO EDITOR OVERRIDES
+   CODE
+   Code panels stay dark in both themes.
    ============================================ */
 
 .monaco-editor {
@@ -272,46 +318,40 @@ body {
   overflow: hidden;
 }
 
-.monaco-editor .margin,
-.monaco-editor .monaco-editor-background {
-  background-color: #1A1A1C !important;
-}
-
-/* ============================================
-   CODE STYLES
-   ============================================ */
-
 pre {
-  background-color: #1A1A1C;
-  border-radius: 0.5rem;
+  background-color: #12110f;
+  color: #ece8df;
+  border-radius: 0.75rem;
   padding: 1rem;
   overflow-x: auto;
 }
 
 code {
-  font-family: 'JetBrains Mono', Menlo, monospace;
-  font-size: 0.875rem;
+  font-family: var(--font-geist-mono), ui-monospace, Menlo, monospace;
+  font-size: 0.85em;
 }
 
 :not(pre) > code {
-  background: rgb(255 255 255 / 0.1);
-  padding: 0.125rem 0.375rem;
-  border-radius: 0.25rem;
-  color: #c4b5fd;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+  color: var(--ink);
 }
 
-/* ============================================
-   RESPONSIVE UTILITIES
-   ============================================ */
-
 @media (max-width: 640px) {
-  .hide-mobile {
-    display: none;
-  }
+  .hide-mobile { display: none; }
 }
 
 @media (min-width: 641px) {
-  .show-mobile-only {
-    display: none;
+  .show-mobile-only { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

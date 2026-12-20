@@ -5,7 +5,7 @@
  * integration client code into generated applications
  */
 
-import { analyzePromptForIntegrations, getIntegration } from '../integrations/detection';
+import { analyzePromptForIntegrations } from '../integrations/detection';
 import { GeneratedFile } from './bolt-generator';
 
 export interface IntegrationInjectionResult {

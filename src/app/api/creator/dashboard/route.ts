@@ -214,7 +214,7 @@ export async function GET(request: NextRequest) {
       }
 
       // Determine overall status
-      let overallStatus = job.status;
+      let overallStatus: string = job.status;
       if (job.status === 'COMPLETED') {
         if (publishedApp?.status === 'PUBLISHED') {
           overallStatus = 'PUBLISHED';

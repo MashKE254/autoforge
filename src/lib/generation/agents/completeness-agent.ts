@@ -11,12 +11,9 @@
  * This is what separates AutoForge from competitors - we ensure COMPLETE apps, not prototypes.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { generateText } from '../../ai/claude';
 import { GeneratedFile } from '../bolt-generator';
 
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-});
 
 // ============================================================================
 // TYPES
@@ -33,11 +30,8 @@ export interface CompletenessIssue {
 }
 
 export interface CompletenessReport {
-  score: number; // 0-100
-  grade: 'Production Ready' | 'Needs Work' | 'Prototype Only';
   issues: CompletenessIssue[];
   summary: string;
-  passesProductionStandard: boolean;
   missingPatterns: string[]; // e.g., "pagination", "search", "filters"
   fileAnalysis: {
     total: number;
@@ -125,7 +119,12 @@ const REQUIRED_PRODUCTION_PATTERNS = {
 // CRITICAL ANTI-PATTERNS (Things that indicate prototype code)
 // ============================================================================
 
-const ANTI_PATTERNS = [
+const ANTI_PATTERNS: Array<{
+  pattern: RegExp;
+  type: CompletenessIssue['type'];
+  severity: CompletenessIssue['severity'];
+  description: string;
+}> = [
   // Placeholders
   { pattern: /\/\/\s*TODO/gi, type: 'todo', severity: 'critical' as const, description: 'TODO comment found - incomplete implementation' },
   { pattern: /\/\/\s*FIXME/gi, type: 'todo', severity: 'critical' as const, description: 'FIXME comment found - known issue not addressed' },
@@ -198,21 +197,13 @@ export class CompletenessAgent {
     const aiIssues = await this.deepAIAnalysis(files);
     issues.push(...aiIssues);
 
-    // Calculate score
-    const score = this.calculateCompletenessScore(issues, missingPatterns, files.length);
-    const grade = this.determineGrade(score);
-    const passesProductionStandard = score >= 90;
+    const summary = this.generateSummary(issues, missingPatterns);
 
-    const summary = this.generateSummary(score, issues, missingPatterns);
-
-    callbacks?.onProgress?.(`✅ Completeness analysis complete: ${score}/100 (${grade})`);
+    callbacks?.onProgress?.(`✅ Completeness analysis complete: ${issues.length} issues found`);
 
     return {
-      score,
-      grade,
       issues,
       summary,
-      passesProductionStandard,
       missingPatterns,
       fileAnalysis: {
         total: files.length,
@@ -396,16 +387,17 @@ Return a JSON array of issues (max 10 most critical):
 Be HARSH. If code is truly production-ready, return an empty array. Otherwise, find the gaps.`;
 
     try {
-      const message = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 2000,
+      const message = await generateText({
+        tier: 'generation',
+        effort: 'low',
+        maxTokens: 16000,
         messages: [{
           role: 'user',
           content: prompt,
         }],
       });
 
-      const responseText = message.content[0].type === 'text' ? message.content[0].text : '';
+      const responseText = message.text;
 
       // Extract JSON from response
       const jsonMatch = responseText.match(/\[[\s\S]*\]/);
@@ -422,73 +414,16 @@ Be HARSH. If code is truly production-ready, return an empty array. Otherwise, f
   }
 
   /**
-   * Calculate completeness score (0-100)
-   */
-  private calculateCompletenessScore(
-    issues: CompletenessIssue[],
-    missingPatterns: string[],
-    totalFiles: number
-  ): number {
-    let score = 100;
-
-    // Deduct points for issues
-    for (const issue of issues) {
-      switch (issue.severity) {
-        case 'critical':
-          score -= 10;
-          break;
-        case 'high':
-          score -= 5;
-          break;
-        case 'medium':
-          score -= 2;
-          break;
-        case 'low':
-          score -= 1;
-          break;
-      }
-    }
-
-    // Deduct points for missing patterns
-    score -= missingPatterns.length * 5;
-
-    // Ensure score is between 0-100
-    return Math.max(0, Math.min(100, score));
-  }
-
-  /**
-   * Determine grade from score
-   */
-  private determineGrade(score: number): 'Production Ready' | 'Needs Work' | 'Prototype Only' {
-    if (score >= 90) return 'Production Ready';
-    if (score >= 70) return 'Needs Work';
-    return 'Prototype Only';
-  }
-
-  /**
    * Generate summary report
    */
   private generateSummary(
-    score: number,
     issues: CompletenessIssue[],
     missingPatterns: string[]
   ): string {
-    const grade = this.determineGrade(score);
-
     const criticalCount = issues.filter(i => i.severity === 'critical').length;
     const highCount = issues.filter(i => i.severity === 'high').length;
 
-    let summary = `Code completeness: ${score}/100 (${grade})\n\n`;
-
-    if (score >= 90) {
-      summary += '✅ Code is PRODUCTION-READY with minimal issues.\n';
-    } else if (score >= 70) {
-      summary += '⚠️  Code needs some work before production deployment.\n';
-    } else {
-      summary += '❌ Code is PROTOTYPE-QUALITY and requires significant work.\n';
-    }
-
-    summary += `\nIssues found: ${issues.length} total (${criticalCount} critical, ${highCount} high priority)\n`;
+    let summary = `Issues found: ${issues.length} total (${criticalCount} critical, ${highCount} high priority)\n`;
 
     if (missingPatterns.length > 0) {
       summary += `Missing production patterns: ${missingPatterns.join(', ')}\n`;

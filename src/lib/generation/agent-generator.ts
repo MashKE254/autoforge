@@ -6,9 +6,8 @@
  * Updated to use streaming API to avoid timeout issues.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
+import { streamMessage, finishStream } from '../ai/claude';
 
-import { prisma } from '../prisma';
 import { GeneratedFile, GenerationResult, StreamCallbacks } from './bolt-generator';
 
 // ============================================================================
@@ -78,7 +77,7 @@ const searchTool = tool(
 
 const tools = [searchTool];
 const toolNode = new ToolNode(tools);
-const model = new ChatAnthropic({ model: "claude-sonnet-4-20250514" }).bindTools(tools);
+const model = new ChatAnthropic({ model: "claude-sonnet-5-5" }).bindTools(tools);
 
 async function agentNode(state) {
   const response = await model.invoke(state.messages);
@@ -131,40 +130,25 @@ Generate ALL files now:`;
 // ============================================================================
 
 export class AgentGenerator {
-  private client: Anthropic;
-  
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
   
   async generate(
     prompt: string,
-    jobId?: string,
     callbacks?: StreamCallbacks
   ): Promise<GenerationResult> {
     console.log('🤖 Agent network generation starting...');
     console.log(`   Prompt: "${prompt.slice(0, 100)}..."`);
     
     try {
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'RUNNING',
-            generationStartedAt: new Date(),
-          }
-        });
-      }
       
       callbacks?.onProgress?.('🤖 Generating AI agent system (streaming)...');
       
       // Use streaming to avoid timeout
       let responseText = '';
       
-      const stream = this.client.messages.stream({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 16000, // Reduced for faster response
-        temperature: 0.7,
+      const stream = streamMessage({
+        tier: 'generation',
+        effort: 'medium',
+        maxTokens: 128000,
         system: AGENT_SYSTEM_PROMPT,
         messages: [{
           role: 'user',
@@ -178,6 +162,9 @@ export class AgentGenerator {
           responseText += event.delta.text;
         }
       }
+
+      // Throws ClaudeRefusalError if the model declined
+      await finishStream(stream);
       
       callbacks?.onProgress?.('📦 Parsing agent files...');
       
@@ -194,36 +181,6 @@ export class AgentGenerator {
         callbacks?.onFileComplete?.(f.path, f.content);
       });
       
-      if (jobId) {
-        callbacks?.onProgress?.('💾 Saving agent files...');
-        
-        await prisma.generatedFile.deleteMany({
-          where: { generationJobId: jobId }
-        });
-        
-        for (const file of files) {
-          await prisma.generatedFile.create({
-            data: {
-              generationJobId: jobId,
-              path: file.path,
-              content: file.content,
-              language: file.language,
-            }
-          });
-        }
-        
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'COMPLETED',
-            completedModules: files.length,
-            totalModules: files.length,
-            generationCompletedAt: new Date()
-          }
-        });
-        
-        console.log(`✅ Saved ${files.length} agent files to database`);
-      }
       
       callbacks?.onProgress?.('✅ Agent network generation complete!');
       
@@ -238,15 +195,6 @@ export class AgentGenerator {
       
       callbacks?.onError?.(errorMessage);
       
-      if (jobId) {
-        await prisma.generationJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'FAILED',
-            errorLog: errorMessage
-          }
-        });
-      }
       
       return {
         success: false,

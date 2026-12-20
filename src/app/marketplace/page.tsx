@@ -13,7 +13,7 @@ import { MarketplaceFilters } from '@/components/marketplace/MarketplaceFilters'
 import { MarketplaceSearch } from '@/components/marketplace/MarketplaceSearch';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { Sparkles, TrendingUp, Users } from 'lucide-react';
+
 
 export const metadata = {
   title: 'Marketplace - Discover Apps | AutoForge',
@@ -38,58 +38,44 @@ export default async function MarketplacePage({
   const stats = await getMarketplaceStats();
 
   return (
-    <div className="min-h-screen text-white">
+    <div className="min-h-screen text-ink">
       <div className="relative z-10">
         {/* Hero Section */}
-        <section className="border-b border-white/10">
+        <section className="border-b border-line">
           <div className="container mx-auto px-6 max-w-7xl py-20">
             <div className="max-w-3xl">
-              <div className="inline-flex items-center gap-2 px-4 py-2 bg-violet-500/10 border border-violet-500/20 rounded-full text-violet-400 text-sm mb-6">
-                <Sparkles className="w-4 h-4" />
-                <span>AI-Built Applications</span>
-              </div>
-
-              <h1 className="text-5xl md:text-6xl font-bold mb-6 bg-gradient-to-r from-white via-white to-white/60 bg-clip-text text-transparent">
-                Discover AI-Built Apps
+              <h1 className="text-5xl md:text-6xl font-semibold tracking-[-0.045em] leading-[0.95] mb-5">
+                Marketplace
               </h1>
 
-              <p className="text-xl text-gray-400 mb-10 leading-relaxed">
+              <p className="text-xl text-ink-3 mb-10 leading-relaxed">
                 Production-ready applications built with AI. Deploy in minutes, start earning today.
               </p>
 
               {/* Stats */}
               <div className="flex items-center gap-8">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-500/20 to-purple-500/20 border border-violet-500/20 flex items-center justify-center">
-                    <Sparkles className="w-6 h-6 text-violet-400" />
-                  </div>
                   <div>
                     <div className="text-2xl font-semibold">{stats.totalApps}</div>
-                    <div className="text-sm text-gray-500">Apps Available</div>
+                    <div className="text-sm text-ink-4">Apps Available</div>
                   </div>
                 </div>
 
-                <div className="h-12 w-px bg-white/10" />
+                <div className="h-12 w-px bg-line" />
 
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 border border-cyan-500/20 flex items-center justify-center">
-                    <Users className="w-6 h-6 text-cyan-400" />
-                  </div>
                   <div>
                     <div className="text-2xl font-semibold">{stats.totalCreators}</div>
-                    <div className="text-sm text-gray-500">Creators</div>
+                    <div className="text-sm text-ink-4">Creators</div>
                   </div>
                 </div>
 
-                <div className="h-12 w-px bg-white/10" />
+                <div className="h-12 w-px bg-line" />
 
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500/20 to-green-500/20 border border-emerald-500/20 flex items-center justify-center">
-                    <TrendingUp className="w-6 h-6 text-emerald-400" />
-                  </div>
                   <div>
                     <div className="text-2xl font-semibold">{stats.totalSales}+</div>
-                    <div className="text-sm text-gray-500">Downloads</div>
+                    <div className="text-sm text-ink-4">Downloads</div>
                   </div>
                 </div>
               </div>
@@ -98,16 +84,16 @@ export default async function MarketplacePage({
         </section>
 
         {/* Search Section */}
-        <section className="border-b border-white/10 bg-white/[0.02]">
+        <section className="border-b border-line">
           <div className="container mx-auto px-6 max-w-7xl py-12">
             <MarketplaceSearch initialQuery={params.query} />
           </div>
         </section>
 
         {/* Categories */}
-        <section className="border-b border-white/10">
+        <section className="border-b border-line">
           <div className="container mx-auto px-6 max-w-7xl py-16">
-            <h2 className="text-sm font-medium text-gray-500 mb-8 tracking-wide uppercase">
+            <h2 className="text-sm font-medium text-ink-4 mb-8 tracking-wide uppercase">
               Browse by Category
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4">
@@ -115,15 +101,15 @@ export default async function MarketplacePage({
                 <Link
                   key={category.slug}
                   href={`/marketplace?category=${category.slug}`}
-                  className="group relative overflow-hidden rounded-xl border border-white/10 bg-white/[0.02] p-6 hover:bg-white/[0.05] hover:border-violet-500/50 transition-all duration-300"
+                  className="group relative overflow-hidden rounded-xl border border-line bg-surface p-6 hover:bg-surface-2 hover:border-ember/50 transition-all duration-300"
                 >
-                  <div className="absolute inset-0 bg-gradient-to-br from-violet-500/0 to-cyan-500/0 group-hover:from-violet-500/10 group-hover:to-cyan-500/10 transition-all duration-300" />
+                  <div className="absolute inset-0 bg-ember/0 transition-all duration-300" />
                   <div className="relative">
                     <div className="text-4xl mb-3">{category.icon}</div>
-                    <div className="text-sm font-semibold text-white mb-1">
+                    <div className="text-sm font-semibold text-ink mb-1">
                       {category.name}
                     </div>
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-ink-4">
                       {category.count} {category.count === 1 ? 'app' : 'apps'}
                     </div>
                   </div>
@@ -151,25 +137,25 @@ export default async function MarketplacePage({
               {/* Apps Grid */}
               <div className="flex-1">
                 {/* Header */}
-                <div className="flex items-end justify-between mb-8 pb-6 border-b border-white/10">
+                <div className="flex items-end justify-between mb-8 pb-6 border-b border-line">
                   <div>
-                    <h2 className="text-2xl font-semibold text-white">
+                    <h2 className="text-2xl font-semibold text-ink">
                       {params.query
                         ? `"${params.query}"`
                         : params.category
                         ? categories.find(c => c.slug === params.category)?.name || 'Apps'
                         : 'All Apps'}
                     </h2>
-                    <p className="text-sm text-gray-500 mt-2">
+                    <p className="text-sm text-ink-4 mt-2">
                       {apps.length} {apps.length === 1 ? 'result' : 'results'}
                     </p>
                   </div>
 
                   {/* Sort */}
                   <div className="flex items-center gap-3">
-                    <span className="text-sm text-gray-500">Sort by</span>
+                    <span className="text-sm text-ink-4">Sort by</span>
                     <select
-                      className="text-sm px-4 py-2 bg-white/[0.05] border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent text-white"
+                      className="text-sm px-4 py-2 bg-surface border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-ember focus:border-transparent text-ink"
                       defaultValue={params.sort || 'popular'}
                     >
                       <option value="popular">Popular</option>
@@ -188,16 +174,16 @@ export default async function MarketplacePage({
                 {/* Empty State */}
                 {apps.length === 0 && (
                   <div className="text-center py-20">
-                    <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-white/[0.05] border border-white/10 mb-6">
-                      <svg className="w-10 h-10 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-surface border border-line mb-6">
+                      <svg className="w-10 h-10 text-ink-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                       </svg>
                     </div>
-                    <p className="text-gray-400 text-lg mb-6">
+                    <p className="text-ink-3 text-lg mb-6">
                       No apps found
                     </p>
                     <Link href="/marketplace">
-                      <Button variant="outline" size="sm" className="border-white/10 hover:bg-white/[0.05]">
+                      <Button variant="outline" size="sm" className="border-line hover:bg-surface-2">
                         Clear filters
                       </Button>
                     </Link>
@@ -209,29 +195,24 @@ export default async function MarketplacePage({
         </section>
 
         {/* CTA Section */}
-        <section className="border-t border-white/10 bg-gradient-to-b from-transparent via-violet-500/5 to-transparent">
+        <section className="border-t border-line">
           <div className="container mx-auto px-6 max-w-4xl py-20 text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 bg-violet-500/10 border border-violet-500/20 rounded-full text-violet-400 text-sm mb-6">
-              <Sparkles className="w-4 h-4" />
-              <span>Start Earning Today</span>
-            </div>
-
-            <h2 className="text-4xl font-bold mb-4 bg-gradient-to-r from-white via-white to-white/60 bg-clip-text text-transparent">
+            <h2 className="text-4xl font-semibold tracking-[-0.035em] mb-4">
               Build and sell your own apps
             </h2>
 
-            <p className="text-lg text-gray-400 mb-10 max-w-2xl mx-auto">
+            <p className="text-lg text-ink-3 mb-10 max-w-2xl mx-auto">
               Join creators earning revenue with AI-built applications. Go from idea to income in minutes.
             </p>
 
             <div className="flex gap-4 justify-center">
               <Link href="/generate">
-                <Button size="lg" className="px-8 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500">
+                <Button size="lg" className="px-8 bg-ember">
                   Start Building
                 </Button>
               </Link>
               <Link href="/docs/selling">
-                <Button size="lg" variant="outline" className="px-8 border-white/10 hover:bg-white/[0.05]">
+                <Button size="lg" variant="outline" className="px-8 border-line hover:bg-surface-2">
                   Learn More
                 </Button>
               </Link>
@@ -332,21 +313,21 @@ async function getCategories() {
     return categories.map(cat => ({
       name: cat.name,
       slug: cat.slug,
-      icon: cat.icon || '📱',
+      icon: cat.icon || '',
       count: cat._count.publishedApps,
       description: cat.description,
     }));
   } catch (error) {
     console.error('Failed to fetch categories from database:', error);
     return [
-      { name: 'Bots', slug: 'bots', icon: '🤖', count: 12, description: 'Discord, Telegram, Slack bots' },
-      { name: 'Trading Systems', slug: 'trading-systems', icon: '📈', count: 8, description: 'Crypto & stock trading bots' },
-      { name: 'Web Scrapers', slug: 'web-scrapers', icon: '🕷️', count: 15, description: 'Data extraction tools' },
-      { name: 'SaaS Platforms', slug: 'saas-platforms', icon: '🚀', count: 24, description: 'Full-featured SaaS apps' },
-      { name: 'Automation Tools', slug: 'automation-tools', icon: '⚡', count: 18, description: 'Workflow automation' },
-      { name: 'Analytics', slug: 'analytics', icon: '📊', count: 10, description: 'Data analytics dashboards' },
-      { name: 'CRM', slug: 'crm', icon: '👥', count: 14, description: 'Customer relationship management' },
-      { name: 'E-Commerce', slug: 'ecommerce', icon: '🛍️', count: 20, description: 'Online stores' },
+      { name: 'Bots', slug: 'bots', icon: '', count: 12, description: 'Discord, Telegram, Slack bots' },
+      { name: 'Trading Systems', slug: 'trading-systems', icon: '', count: 8, description: 'Crypto & stock trading bots' },
+      { name: 'Web Scrapers', slug: 'web-scrapers', icon: '', count: 15, description: 'Data extraction tools' },
+      { name: 'SaaS Platforms', slug: 'saas-platforms', icon: '', count: 24, description: 'Full-featured SaaS apps' },
+      { name: 'Automation Tools', slug: 'automation-tools', icon: '', count: 18, description: 'Workflow automation' },
+      { name: 'Analytics', slug: 'analytics', icon: '', count: 10, description: 'Data analytics dashboards' },
+      { name: 'CRM', slug: 'crm', icon: '', count: 14, description: 'Customer relationship management' },
+      { name: 'E-Commerce', slug: 'ecommerce', icon: '', count: 20, description: 'Online stores' },
     ];
   }
 }
@@ -373,14 +354,14 @@ function MarketplaceGridSkeleton() {
       {[...Array(6)].map((_, i) => (
         <div
           key={i}
-          className="border border-white/10 rounded-xl overflow-hidden bg-white/[0.02] animate-pulse"
+          className="border border-line rounded-xl overflow-hidden bg-surface animate-pulse"
         >
-          <div className="h-48 bg-white/[0.05]" />
+          <div className="h-48 bg-surface" />
           <div className="p-6">
-            <div className="h-5 bg-white/[0.05] rounded w-3/4 mb-3" />
-            <div className="h-4 bg-white/[0.05] rounded w-full mb-2" />
-            <div className="h-4 bg-white/[0.05] rounded w-2/3 mb-6" />
-            <div className="h-10 bg-white/[0.05] rounded w-full" />
+            <div className="h-5 bg-surface rounded w-3/4 mb-3" />
+            <div className="h-4 bg-surface rounded w-full mb-2" />
+            <div className="h-4 bg-surface rounded w-2/3 mb-6" />
+            <div className="h-10 bg-surface rounded w-full" />
           </div>
         </div>
       ))}
