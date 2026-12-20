@@ -1,165 +1,246 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Sparkles, ArrowRight, Check, Loader2, FileCode, Terminal as TerminalIcon, Zap, Rocket, DollarSign } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-// Mouse parallax hook
-function useMousePosition() {
-  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+/* -------------------------------------------------------------------------- */
+/*  Content                                                                   */
+/* -------------------------------------------------------------------------- */
 
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      setMousePosition({ x: e.clientX, y: e.clientY });
-    };
+const EXAMPLES = [
+  'A Discord moderation bot with auto-ban',
+  'A crypto price tracker with alerts',
+  'A SaaS CRM with team management',
+  'A habit tracker with streaks',
+];
 
-    window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
+const BUILD_STEPS = ['Read the prompt', 'Plan pages and data', 'Write components', 'Write API routes', 'Review and test'];
 
-  return mousePosition;
-}
+const FEATURES = [
+  {
+    title: 'Real code',
+    body: 'A complete Next.js project: pages, components, data models and API routes. Read it, edit it, keep it.',
+    detail: (
+      <div className="space-y-1 font-mono text-xs text-ink-3">
+        <p>app/page.tsx</p>
+        <p>app/api/habits/route.ts</p>
+        <p>lib/db.ts</p>
+      </div>
+    ),
+  },
+  {
+    title: 'Live preview',
+    body: 'The app runs in your browser while it is written, so you can click through it before you ship.',
+    detail: <p className="font-mono text-xs text-ink-3">localhost:3000</p>,
+  },
+  {
+    title: 'Measured checks',
+    body: 'Every build reports what was actually checked: validation, placeholders left, tests, security findings.',
+    detail: (
+      <div className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs">
+        <span className="text-ink-3">Validation errors</span>
+        <span className="text-ink">0</span>
+        <span className="text-ink-3">Test files</span>
+        <span className="text-ink">6</span>
+      </div>
+    ),
+  },
+  {
+    title: 'One-click deploy',
+    body: 'Push to Vercel and get a URL you can share the same minute.',
+    detail: <p className="font-mono text-xs text-ink-3">habits-4f2a.vercel.app</p>,
+  },
+  {
+    title: 'Sell what you make',
+    body: 'List an app in the marketplace and get paid through Stripe Connect.',
+    detail: <p className="font-mono text-xs text-ink-3">$19 · one-time</p>,
+  },
+  {
+    title: 'Your own key',
+    body: 'Add your Anthropic API key in Settings and generate on your own account.',
+    detail: <p className="font-mono text-xs text-ink-3">sk-ant-••••••••3f9c</p>,
+  },
+];
 
-// Typing effect
-function TypingEffect() {
-  const examples = [
-    'Build a Discord moderation bot with auto-ban...',
-    'Create a crypto trading bot with alerts...',
-    'Build a SaaS CRM with team management...',
-    'Make a LinkedIn automation tool...',
-  ];
+/* -------------------------------------------------------------------------- */
+/*  Pieces                                                                    */
+/* -------------------------------------------------------------------------- */
 
+function useTypewriter(lines: string[], active: boolean) {
   const [text, setText] = useState('');
-  const [index, setIndex] = useState(0);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [i, setI] = useState(0);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      const current = examples[index];
-
-      if (!isDeleting) {
-        if (text.length < current.length) {
-          setText(current.slice(0, text.length + 1));
-        } else {
-          setTimeout(() => setIsDeleting(true), 2000);
-        }
-      } else {
-        if (text.length > 0) {
+    if (!active) return;
+    const current = lines[i];
+    const t = setTimeout(
+      () => {
+        if (!deleting) {
+          if (text.length < current.length) setText(current.slice(0, text.length + 1));
+          else setTimeout(() => setDeleting(true), 1800);
+        } else if (text.length > 0) {
           setText(text.slice(0, -1));
         } else {
-          setIsDeleting(false);
-          setIndex((index + 1) % examples.length);
+          setDeleting(false);
+          setI((i + 1) % lines.length);
         }
-      }
-    }, isDeleting ? 30 : 60);
+      },
+      deleting ? 20 : 45,
+    );
+    return () => clearTimeout(t);
+  }, [text, deleting, i, lines, active]);
 
-    return () => clearTimeout(timeout);
-  }, [text, isDeleting, index]);
-
-  return (
-    <span className="text-gray-500">
-      {text}
-      <span className="animate-pulse">|</span>
-    </span>
-  );
+  return text;
 }
 
-// Feature card with hover effect
-function FeatureCard({ icon: Icon, title, description, gradient }: any) {
-  const [isHovered, setIsHovered] = useState(false);
-
+/** A collaborator cursor, drawn rather than an icon. */
+function Cursor({ name, color, className }: { name: string; color: string; className: string }) {
   return (
-    <div
-      className="group relative"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
-      {/* Glow effect */}
-      <div className={`absolute -inset-0.5 bg-gradient-to-r ${gradient} rounded-3xl opacity-0 blur transition-all duration-500 ${isHovered ? 'opacity-75' : ''}`} />
-
-      {/* Card */}
-      <div className="relative h-full bg-black/60 backdrop-blur-xl border border-white/10 rounded-3xl p-8 hover:border-white/20 transition-all">
-        <div className={`w-16 h-16 bg-gradient-to-br ${gradient} rounded-2xl flex items-center justify-center mb-6 transition-transform ${isHovered ? 'scale-110 rotate-3' : ''}`}>
-          <Icon className="w-8 h-8 text-white" />
-        </div>
-        <h3 className="text-2xl font-bold mb-3">{title}</h3>
-        <p className="text-gray-400 leading-relaxed">{description}</p>
-      </div>
+    <div className={cn('pointer-events-none absolute left-0 top-0 z-20 hidden md:block', className)}>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+        <path d="M1 1L6.8 15L8.9 8.9L15 6.8L1 1Z" fill={color} stroke="white" strokeWidth="1.2" strokeLinejoin="round" />
+      </svg>
+      <span className="ml-3 inline-block rounded-md px-1.5 py-0.5 text-[11px] font-medium text-white" style={{ backgroundColor: color }}>
+        {name}
+      </span>
     </div>
   );
 }
+
+function StatusDot({ state }: { state: 'done' | 'active' | 'todo' }) {
+  return (
+    <span
+      className={cn(
+        'size-2 shrink-0 rounded-full',
+        state === 'done' && 'bg-ink',
+        state === 'active' && 'animate-pulse bg-ember',
+        state === 'todo' && 'border border-line-strong',
+      )}
+    />
+  );
+}
+
+/** The build, shown as a shared canvas: log on the left, the app on the right. */
+function BuildCanvas() {
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => setStep((s) => (s + 1) % (BUILD_STEPS.length + 2)), 1600);
+    return () => clearInterval(id);
+  }, []);
+
+  const built = (n: number) => step >= n;
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-lift)]">
+      <div className="flex items-center justify-between border-b border-line px-5 py-3">
+        <span className="font-mono text-xs text-ink-3">habit-tracker</span>
+        <span className="font-mono text-xs text-ink-4">
+          {step < BUILD_STEPS.length ? `step ${step + 1} of ${BUILD_STEPS.length}` : 'ready'}
+        </span>
+      </div>
+
+      <div className="grid lg:grid-cols-[240px_1fr]">
+        {/* Build log */}
+        <div className="border-b border-line p-5 lg:border-b-0 lg:border-r">
+          <ul className="space-y-3">
+            {BUILD_STEPS.map((s, i) => (
+              <li key={s} className={cn('flex items-center gap-3 text-[13px] transition-colors', i <= step ? 'text-ink' : 'text-ink-4')}>
+                <StatusDot state={i < step ? 'done' : i === step ? 'active' : 'todo'} />
+                {s}
+              </li>
+            ))}
+          </ul>
+          <pre className="mt-6 !p-3 font-mono text-[11px] leading-relaxed">
+            <span className="text-[#ff8a5c]">export function</span> Streak() {'{\n'}
+            {'  '}const days = useHabits();{'\n'}
+            {'  '}<span className="text-[#ff8a5c]">return</span> {'<Ring />'}
+            <span className="animate-blink">▍</span>
+            {'\n}'}
+          </pre>
+        </div>
+
+        {/* The app taking shape */}
+        <div className="relative bg-canvas p-5">
+          <div className={cn('rounded-xl p-5 transition-colors duration-700', built(2) ? 'bg-ink text-canvas' : 'bg-surface-2')}>
+            {built(2) ? (
+              <div className="flex items-end justify-between">
+                <div>
+                  <p className="text-xs opacity-60">This week</p>
+                  <p className="mt-1 text-3xl font-semibold tracking-tight">12-day streak</p>
+                </div>
+                <p className="font-mono text-sm opacity-60">{built(3) ? '86%' : '—'}</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="skeleton h-3 w-20" />
+                <div className="skeleton h-7 w-44" />
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {['Read 20 pages', 'Run 5k', 'Drink water'].map((h, i) => (
+              <div
+                key={h}
+                className={cn('rounded-xl border border-line bg-surface p-4 transition-opacity duration-500', built(3) ? 'opacity-100' : 'opacity-50')}
+                style={{ transitionDelay: `${i * 100}ms` }}
+              >
+                {built(3) ? (
+                  <>
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="text-[13px] font-medium text-ink">{h}</span>
+                      <span className={cn('size-3.5 rounded-[4px] border transition-colors', built(4) && i !== 1 ? 'border-ember bg-ember' : 'border-line-strong')} />
+                    </div>
+                    <div className="flex gap-1">
+                      {Array.from({ length: 7 }).map((_, d) => (
+                        <span key={d} className={cn('h-4 flex-1 rounded-[3px]', (d + i) % 3 === 0 ? 'bg-surface-2' : 'bg-ink/80')} />
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="skeleton h-3 w-20" />
+                    <div className="skeleton h-4 w-full" />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div
+            className={cn(
+              'absolute bottom-5 right-5 w-48 rotate-[1.5deg] rounded-md bg-[#fde68a] p-3 text-xs leading-snug text-[#3b2f00] shadow-[var(--shadow-soft)] transition-all duration-500',
+              step >= BUILD_STEPS.length ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
+            )}
+          >
+            <span className="font-semibold">Reviewer</span> — no TODOs or placeholders left.
+          </div>
+        </div>
+      </div>
+
+      <Cursor name="Architect" color="var(--sky)" className="cursor-a" />
+      <Cursor name="Reviewer" color="var(--ember)" className="cursor-b" />
+      <Cursor name="Tester" color="var(--mint)" className="cursor-c" />
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Page                                                                      */
+/* -------------------------------------------------------------------------- */
 
 export default function LandingPage() {
   const { data: session } = useSession();
   const router = useRouter();
   const [prompt, setPrompt] = useState('');
-  const [step, setStep] = useState(0);
-  const [codeLines, setCodeLines] = useState<string[]>([]);
-  const mousePosition = useMousePosition();
-  const showcaseRef = useRef<HTMLDivElement>(null);
-
-  const steps = [
-    { text: 'Analyzing prompt...', status: 'complete' },
-    { text: 'Creating project structure', status: 'complete' },
-    { text: 'Generating bot.ts', status: 'progress' },
-    { text: 'Installing dependencies', status: 'pending' },
-    { text: 'Deploying to Vercel', status: 'pending' },
-  ];
-
-  const code = `import { Client, GatewayIntentBits } from 'discord.js';
-import { Database } from './database';
-
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-  ],
-});
-
-client.on('ready', () => {
-  console.log(\`✓ Bot online\`);
-});`;
-
-  useEffect(() => {
-    const stepInterval = setInterval(() => {
-      setStep((prev) => (prev + 1) % steps.length);
-    }, 2000);
-    return () => clearInterval(stepInterval);
-  }, []);
-
-  useEffect(() => {
-    let currentLine = 0;
-    const lines = code.split('\n');
-    const codeInterval = setInterval(() => {
-      if (currentLine < lines.length) {
-        setCodeLines((prev) => [...prev, lines[currentLine]]);
-        currentLine++;
-      } else {
-        setCodeLines([]);
-        currentLine = 0;
-      }
-    }, 200);
-    return () => clearInterval(codeInterval);
-  }, []);
-
-  // Calculate parallax offset based on mouse position
-  const getParallaxOffset = (strength: number = 20) => {
-    if (!showcaseRef.current) return { x: 0, y: 0 };
-    const rect = showcaseRef.current.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const deltaX = (mousePosition.x - centerX) / rect.width;
-    const deltaY = (mousePosition.y - centerY) / rect.height;
-    return {
-      x: deltaX * strength,
-      y: deltaY * strength,
-    };
-  };
-
-  const parallax = getParallaxOffset(15);
+  const [focused, setFocused] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const placeholder = useTypewriter(EXAMPLES, !prompt && !focused);
 
   const handleGenerate = () => {
     if (!prompt.trim()) return;
@@ -171,323 +252,175 @@ client.on('ready', () => {
   };
 
   return (
-    <div className="min-h-screen overflow-hidden">
-      {/* Minimal Nav */}
-      <nav className="fixed top-0 left-0 right-0 z-50 backdrop-blur-md bg-black/0">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Link href="/" className="flex items-center gap-2 group">
-              <Image src="/BASED IN.png" alt="AutoForge" width={28} height={28} className="rounded-lg group-hover:scale-110 transition-transform" />
-              <span className="font-semibold">AutoForge</span>
+    <main>
+      {/* Hero */}
+      <section className="px-6 pb-24 pt-20 sm:pt-28">
+        <div className="mx-auto max-w-6xl">
+          <p className="text-[13px] text-ink-3">
+            <Link href="/settings" className="underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink">
+              New: bring your own Anthropic key
             </Link>
-            <div className="flex items-center gap-8">
-              <Link href="/marketplace" className="text-sm text-gray-400 hover:text-white transition-colors hidden md:block">
-                Marketplace
-              </Link>
-              <Link href="/pricing" className="text-sm text-gray-400 hover:text-white transition-colors hidden md:block">
-                Pricing
-              </Link>
-              <Link
-                href={session ? '/dashboard' : '/login'}
-                className="px-4 py-2 text-sm bg-white text-black rounded-lg hover:bg-gray-100 transition-all hover:scale-105"
-              >
-                {session ? 'Dashboard' : 'Sign in'}
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
+          </p>
 
-      {/* Hero with Interactive 3D Showcase */}
-      <section className="relative min-h-screen flex items-center justify-center px-6 pt-20">
-        <div className="max-w-7xl mx-auto w-full">
+          <h1 className="mt-6 text-[clamp(3rem,8vw,6.5rem)] font-semibold leading-[0.95] tracking-[-0.045em]">
+            Apps, from a <span className="font-display font-normal italic tracking-[-0.02em]">sentence.</span>
+          </h1>
 
-          {/* Headline */}
-          <div className="text-center mb-16 animate-fade-in-up">
-            <h1 className="text-7xl md:text-8xl lg:text-9xl font-bold mb-6 leading-[0.9] tracking-tight">
-              <span className="block mb-2">Forge Apps.</span>
-              <span className="block bg-gradient-to-r from-blue-400 via-cyan-400 to-blue-400 bg-clip-text text-transparent bg-[length:200%_auto] animate-gradient">
-                Build Empires.
-              </span>
-            </h1>
-            <p className="text-xl md:text-2xl text-gray-400 max-w-3xl mx-auto leading-relaxed">
-              Watch your app materialize in <span className="text-white font-semibold">60 seconds</span>.
-              <br />
-              From imagination to production. Instantly.
+          <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-start">
+            <p className="max-w-md text-lg leading-relaxed text-ink-3">
+              Describe what you need. AutoForge plans it, writes it as a real Next.js project, reviews it, and deploys it.
             </p>
-          </div>
 
-          {/* Interactive 3D Tilted Showcase */}
-          <div className="flex items-center justify-center" ref={showcaseRef}>
-            <div
-              className="relative w-full max-w-6xl transition-transform duration-200 ease-out"
-              style={{
-                transform: `perspective(2000px) rotateX(${2 + parallax.y * 0.2}deg) rotateY(${-1 + parallax.x * 0.2}deg)`,
-                transformStyle: 'preserve-3d',
-              }}
-            >
-              <div className="relative h-[800px]">
-
-                {/* Input Window - CENTER */}
-                <div
-                  className="absolute top-0 left-1/2 -translate-x-1/2 w-[750px] z-30 transition-transform duration-200"
-                  style={{ transform: `translateZ(40px) translateX(${parallax.x * 0.5}px) translateY(${parallax.y * 0.5}px)` }}
-                >
-                  <div className="bg-black/98 backdrop-blur-2xl border border-white/20 rounded-2xl overflow-hidden shadow-2xl shadow-blue-500/10">
-                    <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10 bg-gradient-to-r from-white/5 to-white/[0.02]">
-                      <div className="flex gap-1.5">
-                        <div className="w-3 h-3 rounded-full bg-red-500" />
-                        <div className="w-3 h-3 rounded-full bg-yellow-500" />
-                        <div className="w-3 h-3 rounded-full bg-green-500" />
-                      </div>
-                      <div className="text-sm text-gray-400 ml-2 font-medium">Generate App</div>
+            {/* Prompt */}
+            <div>
+              <div className={cn('rounded-xl border bg-surface transition-colors', focused ? 'border-ink-4' : 'border-line-strong')}>
+                <div className="relative">
+                  <textarea
+                    ref={inputRef}
+                    value={prompt}
+                    rows={3}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleGenerate();
+                      }
+                    }}
+                    aria-label="Describe your app"
+                    className="w-full resize-none bg-transparent px-4 pt-3.5 text-base leading-relaxed text-ink outline-none placeholder:text-ink-4 focus-visible:outline-none"
+                    placeholder={focused ? 'Describe your app' : ''}
+                  />
+                  {!prompt && !focused && (
+                    <div className="pointer-events-none absolute inset-0 px-4 pt-3.5 text-base leading-relaxed text-ink-4">
+                      {placeholder}
+                      <span className="animate-blink">▍</span>
                     </div>
-
-                    <div className="p-8">
-                      <div className="flex items-center gap-3 bg-white/5 border border-white/20 rounded-xl p-4 hover:border-white/40 hover:bg-white/10 transition-all group">
-                        <div className="flex-1 relative">
-                          <input
-                            type="text"
-                            value={prompt}
-                            onChange={(e) => setPrompt(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
-                            className="w-full bg-transparent text-white text-lg px-4 py-3 focus:outline-none"
-                            placeholder=""
-                          />
-                          {!prompt && (
-                            <div className="absolute inset-0 px-4 py-3 text-lg pointer-events-none">
-                              <TypingEffect />
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          onClick={handleGenerate}
-                          disabled={!prompt.trim()}
-                          className="flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-blue-600 to-cyan-600 text-white font-semibold rounded-lg hover:from-blue-500 hover:to-cyan-500 disabled:opacity-50 transition-all hover:scale-105 hover:shadow-lg hover:shadow-blue-500/50"
-                        >
-                          <Sparkles className="w-5 h-5" />
-                          Forge
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
-
-                {/* Terminal - LEFT */}
-                <div
-                  className="absolute top-56 left-0 w-[580px] z-20 transition-transform duration-200"
-                  style={{ transform: `translateZ(20px) translateX(${parallax.x * 0.3}px) translateY(${parallax.y * 0.3}px)` }}
-                >
-                  <div className="bg-black/98 backdrop-blur-2xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
-                    <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10 bg-white/5">
-                      <div className="flex gap-1.5">
-                        <div className="w-3 h-3 rounded-full bg-red-500/80" />
-                        <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
-                        <div className="w-3 h-3 rounded-full bg-green-500/80" />
-                      </div>
-                      <div className="flex items-center gap-2 text-sm text-gray-400 ml-2">
-                        <TerminalIcon className="w-4 h-4" />
-                        <span>Terminal</span>
-                      </div>
-                    </div>
-                    <div className="p-8 font-mono text-base space-y-4 h-[300px]">
-                      {steps.map((s, i) => (
-                        <div
-                          key={i}
-                          className={`flex items-center gap-3 transition-all duration-500 ${
-                            i <= step ? 'opacity-100 translate-x-0' : 'opacity-40 translate-x-2'
-                          }`}
-                        >
-                          {i < step ? (
-                            <Check className="w-5 h-5 text-green-400" />
-                          ) : i === step ? (
-                            <Loader2 className="w-5 h-5 text-blue-400 animate-spin" />
-                          ) : (
-                            <div className="w-5 h-5 rounded-full border-2 border-gray-600" />
-                          )}
-                          <span className={i <= step ? 'text-gray-300' : 'text-gray-600'}>
-                            {s.text}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Code Editor - RIGHT */}
-                <div
-                  className="absolute top-56 right-0 w-[580px] z-20 transition-transform duration-200"
-                  style={{ transform: `translateZ(20px) translateX(${-parallax.x * 0.3}px) translateY(${parallax.y * 0.3}px)` }}
-                >
-                  <div className="bg-black/98 backdrop-blur-2xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-white/5">
-                      <div className="flex items-center gap-2 text-sm text-gray-400">
-                        <FileCode className="w-4 h-4" />
-                        <span>bot.ts</span>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <div className="w-3 h-3 rounded-full bg-red-500/80" />
-                        <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
-                        <div className="w-3 h-3 rounded-full bg-green-500/80" />
-                      </div>
-                    </div>
-                    <div className="p-8 font-mono text-sm leading-relaxed h-[300px] overflow-hidden">
-                      {codeLines.map((line, i) => (
-                        <div key={i} className="text-gray-300 animate-fade-in">
-                          <span className="text-gray-600 mr-4">{i + 1}</span>
-                          <span className={line?.includes('import') ? 'text-blue-400' : 'text-gray-300'}>
-                            {line || ''}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Console - BOTTOM */}
-                <div
-                  className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[520px] z-10 transition-transform duration-200"
-                  style={{ transform: `translateZ(10px) translateY(${parallax.y * 0.2}px)` }}
-                >
-                  <div className="bg-black/98 backdrop-blur-2xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
-                    <div className="px-4 py-3 border-b border-white/10 bg-white/5">
-                      <div className="text-sm text-gray-400">Console Output</div>
-                    </div>
-                    <div className="p-6 font-mono text-sm space-y-2">
-                      <div className="text-green-400">✓ Bot is online as AutoBot#1234</div>
-                      <div className="text-blue-400">→ Connected to 5 servers</div>
-                      <div className="text-gray-500">Listening for commands...</div>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-          </div>
-
-          {/* Trust line */}
-          <div className="text-center mt-12 animate-fade-in-up animation-delay-200">
-            <p className="text-sm text-gray-500">
-              Production-ready · Deploy in 60s · No credit card required
-            </p>
-          </div>
-
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="relative py-32 px-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-20">
-            <h2 className="text-5xl md:text-6xl font-bold mb-6">
-              Everything you need
-            </h2>
-            <p className="text-xl text-gray-400">
-              From idea to revenue in minutes
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-8">
-            <FeatureCard
-              icon={Zap}
-              title="Generate"
-              description="AI builds production-ready apps with complete functionality, tests, and documentation"
-              gradient="from-purple-600 to-blue-600"
-            />
-            <FeatureCard
-              icon={Rocket}
-              title="Deploy"
-              description="One-click deployment to Vercel with automatic CI/CD and custom domains"
-              gradient="from-blue-600 to-cyan-600"
-            />
-            <FeatureCard
-              icon={DollarSign}
-              title="Monetize"
-              description="List in marketplace, earn revenue automatically with Stripe Connect"
-              gradient="from-cyan-600 to-green-600"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Pricing */}
-      <section className="relative py-32 px-6">
-        <div className="max-w-2xl mx-auto">
-          <div className="text-center mb-16">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 text-sm text-blue-300 mb-6">
-              <div className="w-2 h-2 bg-blue-400 rounded-full animate-pulse" />
-              Limited Time Offer
-            </div>
-            <h2 className="text-5xl md:text-6xl font-bold mb-4">
-              Join 100 Founding Creators
-            </h2>
-            <p className="text-xl text-gray-400">
-              Lock in lifetime access before monthly pricing
-            </p>
-          </div>
-
-          <div className="relative group">
-            <div className="absolute -inset-1 bg-gradient-to-r from-blue-600 to-cyan-600 rounded-3xl blur-xl opacity-20 group-hover:opacity-40 transition-opacity" />
-            <div className="relative bg-black/80 backdrop-blur-xl border border-white/20 rounded-3xl p-12 hover:border-white/30 transition-all">
-              <div className="text-center mb-10">
-                <div className="flex items-baseline justify-center gap-2 mb-2">
-                  <span className="text-7xl font-bold bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                    $299
+                <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2.5">
+                  <span className="hidden text-xs text-ink-4 sm:inline">
+                    <span className="kbd">Enter</span> to generate · <span className="kbd">Shift</span> <span className="kbd">Enter</span> new line
                   </span>
-                  <span className="text-2xl text-gray-400">lifetime</span>
+                  <button
+                    onClick={handleGenerate}
+                    disabled={!prompt.trim()}
+                    className="ml-auto h-8 rounded-lg bg-ember px-4 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:bg-surface-2 disabled:text-ink-4"
+                  >
+                    Generate
+                  </button>
                 </div>
-                <p className="text-gray-500">
-                  <span className="line-through">$99/month</span> · Save $1,188/year
-                </p>
               </div>
 
-              <div className="space-y-4 mb-10">
-                {[
-                  'Unlimited app generation',
-                  '0% marketplace fees forever',
-                  'All features included',
-                  'Priority support',
-                  'Early access to features',
-                ].map((feature) => (
-                  <div key={feature} className="flex items-center gap-3 text-gray-300">
-                    <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center flex-shrink-0">
-                      <div className="w-2 h-2 rounded-full bg-blue-400" />
-                    </div>
-                    {feature}
-                  </div>
+              <p className="mt-4 text-[13px] leading-relaxed text-ink-4">
+                Try{' '}
+                {EXAMPLES.slice(0, 3).map((ex, i) => (
+                  <span key={ex}>
+                    <button
+                      onClick={() => {
+                        setPrompt(ex);
+                        inputRef.current?.focus();
+                      }}
+                      className="text-ink-3 underline decoration-line-strong underline-offset-4 transition-colors hover:text-ink hover:decoration-ink"
+                    >
+                      {ex.replace(/^An? /, '')}
+                    </button>
+                    {i < 2 ? ', ' : '.'}
+                  </span>
                 ))}
-              </div>
-
-              <Link
-                href={session ? '/dashboard' : '/login'}
-                className="w-full flex items-center justify-center gap-3 px-8 py-5 bg-gradient-to-r from-blue-600 to-cyan-600 text-white font-semibold rounded-xl hover:from-blue-500 hover:to-cyan-500 transition-all hover:scale-105 hover:shadow-lg hover:shadow-blue-500/50 group"
-              >
-                Claim Your Spot
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </Link>
-
-              <p className="text-center text-sm text-gray-500 mt-6">
-                87 spots remaining
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="relative border-t border-white/5 py-12 px-6">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <Image src="/BASED IN.png" alt="AutoForge" width={24} height={24} className="rounded" />
-            <span className="text-sm text-gray-500">© 2024 AutoForge</span>
+      {/* Build canvas */}
+      <section className="px-6">
+        <div className="mx-auto max-w-6xl">
+          <BuildCanvas />
+          <p className="mt-4 text-[13px] text-ink-4">
+            Specialist agents work on the same project: architecture, code review, security and tests.
+          </p>
+        </div>
+      </section>
+
+      {/* Features */}
+      <section className="px-6 pt-32">
+        <div className="mx-auto max-w-6xl">
+          <div className="grid gap-6 border-b border-line pb-10 md:grid-cols-2 md:items-end">
+            <h2 className="text-4xl font-semibold leading-[1.05] tracking-[-0.035em] md:text-5xl">
+              Everything between the idea and the invoice.
+            </h2>
+            <p className="max-w-md text-[15px] leading-relaxed text-ink-3 md:justify-self-end">
+              Describe, build, check, ship and sell in one place, without stitching five tools together.
+            </p>
           </div>
-          <div className="flex items-center gap-8 text-sm text-gray-400">
-            <Link href="/privacy" className="hover:text-white transition-colors">Privacy</Link>
-            <Link href="/terms" className="hover:text-white transition-colors">Terms</Link>
-            <Link href="/docs" className="hover:text-white transition-colors">Docs</Link>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((f, i) => (
+              <div
+                key={f.title}
+                className={cn(
+                  'flex flex-col justify-between gap-10 border-b border-line py-8 sm:px-8',
+                  i % 2 === 0 ? 'sm:pl-0' : 'sm:border-l',
+                  i % 3 === 0 ? 'lg:border-l-0 lg:pl-0' : 'lg:border-l lg:pl-8',
+                )}
+              >
+                <div>
+                  <p className="font-mono text-xs text-ink-4">{String(i + 1).padStart(2, '0')}</p>
+                  <h3 className="mt-4 text-lg font-semibold tracking-tight">{f.title}</h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-ink-3">{f.body}</p>
+                </div>
+                {f.detail}
+              </div>
+            ))}
           </div>
         </div>
-      </footer>
-    </div>
+      </section>
+
+      {/* How it works */}
+      <section className="px-6 pt-32">
+        <div className="mx-auto max-w-6xl">
+          <h2 className="text-4xl font-semibold tracking-[-0.035em] md:text-5xl">Three steps.</h2>
+          <ol className="mt-12 grid gap-10 md:grid-cols-3">
+            {[
+              { title: 'Describe', body: 'Write what you want in plain words. Add detail if you like; it is optional.' },
+              { title: 'Watch', body: 'Follow the build as it happens: the plan, each file as it is written, and the checks it runs.' },
+              { title: 'Ship', body: 'Deploy to Vercel, download the code, or publish it to the marketplace.' },
+            ].map((s, i) => (
+              <li key={s.title} className="border-t border-ink pt-5">
+                <p className="font-display text-5xl italic leading-none text-ink-4">{i + 1}</p>
+                <h3 className="mt-6 text-lg font-semibold tracking-tight">{s.title}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink-3">{s.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* CTA */}
+      <section className="px-6 pt-32">
+        <div className="mx-auto max-w-6xl rounded-2xl bg-ink px-8 py-20 text-canvas sm:px-14 sm:py-24">
+          <h2 className="max-w-2xl text-4xl font-semibold leading-[1.02] tracking-[-0.04em] sm:text-6xl">
+            Your next app is one <span className="font-display font-normal italic">sentence</span> away.
+          </h2>
+          <div className="mt-10 flex flex-wrap items-center gap-3">
+            <Link
+              href={session ? '/dashboard' : '/login'}
+              className="inline-flex h-10 items-center rounded-lg bg-ember px-5 text-sm font-medium text-white transition-opacity hover:opacity-90"
+            >
+              {session ? 'Open dashboard' : 'Get started'}
+            </Link>
+            <Link
+              href="/pricing"
+              className="inline-flex h-10 items-center rounded-lg border border-canvas/20 px-5 text-sm font-medium text-canvas transition-colors hover:bg-canvas/10"
+            >
+              See pricing
+            </Link>
+          </div>
+        </div>
+      </section>
+    </main>
   );
 }

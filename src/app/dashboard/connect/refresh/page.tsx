@@ -15,8 +15,8 @@ export default function ConnectRefreshPage() {
   return (
     <div className="min-h-screen flex items-center justify-center">
       <div className="text-center">
-        <Loader2 className="w-8 h-8 text-violet-500 animate-spin mx-auto mb-4" />
-        <p className="text-gray-400">Redirecting...</p>
+        <Loader2 className="w-8 h-8 text-ember animate-spin mx-auto mb-4" />
+        <p className="text-ink-3">Redirecting...</p>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  hasOAuthCredentials,
   pickAccountColumns,
   pickVerifiedGitHubEmail,
   safeCallbackUrl,
@@ -86,5 +87,26 @@ describe('safeCallbackUrl', () => {
 describe('signInErrorMessage', () => {
   it('explains a rejected unverified email', () => {
     expect(signInErrorMessage('AccessDenied')).toMatch(/verified email/);
+  });
+});
+
+describe('hasOAuthCredentials', () => {
+  it('accepts real-looking values', () => {
+    expect(
+      hasOAuthCredentials('1234-abc.apps.googleusercontent.com', 'GOCSPX-abc123')
+    ).toBe(true);
+    expect(hasOAuthCredentials('Iv1.abcdef123456', '0123456789abcdef')).toBe(true);
+  });
+
+  it('rejects missing or blank values', () => {
+    expect(hasOAuthCredentials(undefined, 'secret')).toBe(false);
+    expect(hasOAuthCredentials('id', '')).toBe(false);
+    expect(hasOAuthCredentials('  ', 'secret')).toBe(false);
+  });
+
+  it('rejects the placeholders from .env.example', () => {
+    expect(hasOAuthCredentials('your-google-client-id', 'your-google-client-secret')).toBe(false);
+    expect(hasOAuthCredentials('your-github-client-id', 'real-secret')).toBe(false);
+    expect(hasOAuthCredentials('<client-id>', 'secret')).toBe(false);
   });
 });

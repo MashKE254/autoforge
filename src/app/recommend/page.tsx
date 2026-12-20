@@ -14,40 +14,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import {
-  Sparkles,
-  ArrowRight,
-  Clock,
-  DollarSign,
-  TrendingUp,
-  Zap,
-  Target,
-  CheckCircle2,
-  ChevronRight,
-  Lightbulb,
-  BarChart3,
-  Users,
-  Building2,
-  Briefcase,
-  Loader2,
-  Copy,
-  Check,
-  Star,
-  ArrowLeft,
-  Rocket,
-  Bot,
-  Workflow,
-  Code,
-  LayoutDashboard,
-  CreditCard,
-  Server,
-  Wrench,
-  Filter,
-  Gift,
-  MessageSquare,
-  Calendar,
-  Mail,
-} from 'lucide-react';
+import { Target, ChevronRight, BarChart3, Users, Building2, Briefcase, Loader2, Copy, Check, Bot, Workflow, LayoutDashboard, CreditCard, Server, Wrench, Filter, Calendar } from 'lucide-react';
 
 // ============================================================================
 // TYPES
@@ -114,43 +81,43 @@ const solutionTypeConfig: Record<SolutionType, {
   'ui-app': {
     label: 'UI Apps',
     icon: LayoutDashboard,
-    color: 'text-blue-400',
-    bgColor: 'bg-blue-500/20',
+    color: 'text-sky',
+    bgColor: 'bg-sky/20',
     description: 'Dashboards, forms, trackers',
   },
   'saas': {
     label: 'SaaS Products',
     icon: CreditCard,
-    color: 'text-violet-400',
-    bgColor: 'bg-violet-500/20',
+    color: 'text-ember',
+    bgColor: 'bg-ember/20',
     description: 'Subscription services',
   },
   'automation': {
     label: 'Automations',
     icon: Workflow,
-    color: 'text-amber-400',
-    bgColor: 'bg-amber-500/20',
+    color: 'text-sun',
+    bgColor: 'bg-sun/20',
     description: 'Workflows & triggers',
   },
   'ai-assistant': {
     label: 'AI Assistants',
     icon: Bot,
-    color: 'text-emerald-400',
-    bgColor: 'bg-emerald-500/20',
+    color: 'text-mint',
+    bgColor: 'bg-mint/20',
     description: 'Chatbots & agents',
   },
   'api-backend': {
     label: 'APIs',
     icon: Server,
-    color: 'text-cyan-400',
-    bgColor: 'bg-cyan-500/20',
+    color: 'text-sky',
+    bgColor: 'bg-sky/20',
     description: 'Backend services',
   },
   'internal-tool': {
     label: 'Internal Tools',
     icon: Wrench,
-    color: 'text-orange-400',
-    bgColor: 'bg-orange-500/20',
+    color: 'text-ember',
+    bgColor: 'bg-ember/20',
     description: 'Operations & admin',
   },
 };
@@ -263,24 +230,20 @@ export default function RecommenderPage() {
   
   if (!results) {
     return (
-      <div className="min-h-screen text-white">
+      <div className="min-h-screen text-ink">
         <div className="relative z-10 max-w-4xl mx-auto px-4 py-16">
           {/* Header */}
           <div className="text-center mb-12">
-            <div className="inline-flex items-center gap-2 px-4 py-2 bg-violet-500/10 border border-violet-500/20 rounded-full text-violet-400 text-sm mb-6">
-              <Lightbulb className="w-4 h-4" />
-              Software Discovery Tool
-            </div>
             
-            <h1 className="text-4xl md:text-5xl font-bold mb-4">
+            <h1 className="text-4xl md:text-5xl font-semibold tracking-[-0.035em] mb-4">
               What should{' '}
-              <span className="bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
+              <span>
                 you
               </span>{' '}
               build?
             </h1>
             
-            <p className="text-xl text-gray-400 max-w-2xl mx-auto">
+            <p className="text-xl text-ink-3 max-w-2xl mx-auto">
               Describe what you do, and we&apos;ll suggest apps, automations, AI assistants, 
               and more—with ROI analysis for each.
             </p>
@@ -291,30 +254,29 @@ export default function RecommenderPage() {
             {(Object.entries(solutionTypeConfig) as [SolutionType, typeof solutionTypeConfig[SolutionType]][]).map(([type, config]) => (
               <div 
                 key={type}
-                className="flex flex-col items-center p-3 bg-zinc-900/50 border border-white/5 rounded-xl"
+                className="flex flex-col items-center p-3 bg-surface border border-line rounded-xl"
               >
-                <config.icon className={`w-5 h-5 ${config.color} mb-1`} />
-                <span className="text-xs text-gray-400 text-center">{config.label}</span>
+                <span className="text-xs text-ink-3 text-center">{config.label}</span>
               </div>
             ))}
           </div>
           
           {/* Main Input */}
-          <div className="bg-zinc-900/50 border border-white/10 rounded-2xl p-6 mb-8">
-            <label className="block text-sm font-medium text-gray-300 mb-2">
+          <div className="bg-surface border border-line rounded-2xl p-6 mb-8">
+            <label className="block text-sm font-medium text-ink-2 mb-2">
               What do you do? Include your daily tasks and pain points.
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g., I'm a real estate agent. I show properties, follow up with leads, schedule showings, and track my commissions. I get a lot of inquiries at night when I can't respond, and I often forget to follow up..."
-              className="w-full h-32 bg-zinc-800/50 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50 resize-none"
+              className="w-full h-32 bg-surface-2 border border-line rounded-xl px-4 py-3 text-ink placeholder:text-ink-4 focus:outline-none focus:ring-2 focus:ring-ember/50 resize-none"
             />
             
             <button
               onClick={handleSubmit}
               disabled={!description.trim() || isLoading}
-              className="w-full mt-4 px-6 py-4 bg-gradient-to-r from-violet-600 to-purple-600 text-white font-semibold rounded-xl hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+              className="w-full mt-4 px-6 py-4 bg-ember text-white font-semibold rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
               {isLoading ? (
                 <>
@@ -323,7 +285,6 @@ export default function RecommenderPage() {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-5 h-5" />
                   Get My Recommendations
                 </>
               )}
@@ -332,18 +293,15 @@ export default function RecommenderPage() {
           
           {/* Example Roles */}
           <div>
-            <p className="text-sm text-gray-500 mb-4 text-center">Or try an example:</p>
+            <p className="text-sm text-ink-4 mb-4 text-center">Or try an example:</p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {exampleRoles.map((example) => (
                 <button
                   key={example.label}
                   onClick={() => setDescription(example.value)}
-                  className="flex items-center gap-3 p-4 bg-zinc-900/30 border border-white/5 rounded-xl hover:bg-zinc-800/50 hover:border-white/10 transition-all text-left group"
+                  className="flex items-center gap-3 p-4 bg-surface border border-line rounded-xl hover:bg-ink/10 hover:border-line transition-all text-left group"
                 >
-                  <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center group-hover:bg-violet-500/20 transition-colors">
-                    <example.icon className="w-5 h-5 text-gray-400 group-hover:text-violet-400" />
-                  </div>
-                  <span className="text-sm font-medium text-gray-300">{example.label}</span>
+                  <span className="text-sm font-medium text-ink-2">{example.label}</span>
                 </button>
               ))}
             </div>
@@ -362,9 +320,8 @@ export default function RecommenderPage() {
         {/* Back Button */}
         <button
           onClick={() => setResults(null)}
-          className="flex items-center gap-2 text-gray-400 hover:text-white mb-6 transition-colors"
+          className="flex items-center gap-2 text-ink-3 hover:text-ink mb-6 transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" />
           Start Over
         </button>
         
@@ -372,11 +329,11 @@ export default function RecommenderPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="px-3 py-1 bg-violet-500/20 text-violet-400 rounded-full text-sm font-medium">
+              <span className="px-3 py-1 bg-ember/20 text-ember rounded-full text-sm font-medium">
                 {results.role}
               </span>
               {results.industry && (
-                <span className="px-3 py-1 bg-cyan-500/20 text-cyan-400 rounded-full text-sm font-medium">
+                <span className="px-3 py-1 bg-sky/20 text-sky rounded-full text-sm font-medium">
                   {results.industry}
                 </span>
               )}
@@ -387,9 +344,9 @@ export default function RecommenderPage() {
           </div>
           
           {/* Total Value */}
-          <div className="bg-gradient-to-r from-emerald-600/20 to-cyan-600/20 border border-emerald-500/20 rounded-xl px-5 py-3">
-            <p className="text-xs text-gray-400">Total Potential Monthly Value</p>
-            <p className="text-2xl font-bold text-emerald-400">
+          <div className="bg-mint/20 border border-mint/20 rounded-xl px-5 py-3">
+            <p className="text-xs text-ink-3">Total Potential Monthly Value</p>
+            <p className="text-2xl font-bold text-mint">
               {formatCurrency(results.totalPotentialMonthlyValue.min)} - {formatCurrency(results.totalPotentialMonthlyValue.max)}
             </p>
           </div>
@@ -401,8 +358,8 @@ export default function RecommenderPage() {
             onClick={() => setActiveTypeFilter('all')}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeTypeFilter === 'all'
-                ? 'bg-white text-black'
-                : 'bg-zinc-800 text-gray-300 hover:bg-zinc-700'
+                ? 'bg-ink text-canvas'
+                : 'bg-surface-2 text-ink-2 hover:bg-ink/10'
             }`}
           >
             All ({results.recommendations.length})
@@ -418,10 +375,9 @@ export default function RecommenderPage() {
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   activeTypeFilter === type
                     ? `${config.bgColor} ${config.color}`
-                    : 'bg-zinc-800 text-gray-300 hover:bg-zinc-700'
+                    : 'bg-surface-2 text-ink-2 hover:bg-ink/10'
                 }`}
               >
-                <config.icon className="w-4 h-4" />
                 {config.label} ({count})
               </button>
             );
@@ -443,46 +399,42 @@ export default function RecommenderPage() {
                   onClick={() => setSelectedRec(rec)}
                   className={`w-full p-4 rounded-xl border text-left transition-all ${
                     selectedRec?.id === rec.id
-                      ? 'bg-violet-600/20 border-violet-500/50'
-                      : 'bg-zinc-900/50 border-white/10 hover:border-white/20'
+                      ? 'bg-ember/20 border-ember/50'
+                      : 'bg-surface border-line hover:border-line-strong'
                   }`}
                 >
                   {/* Badges */}
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${typeConfig.bgColor} ${typeConfig.color}`}>
-                      <typeConfig.icon className="w-3 h-3" />
                       {typeConfig.label}
                     </span>
                     {isTopPick && (
-                      <span className="px-2 py-0.5 bg-amber-500/20 text-amber-400 rounded text-xs font-medium">
+                      <span className="px-2 py-0.5 bg-sun/20 text-sun rounded text-xs font-medium">
                         Top Pick
                       </span>
                     )}
                     {rec.roi.quickWin && (
-                      <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 rounded text-xs font-medium flex items-center gap-1">
-                        <Zap className="w-3 h-3" />
+                      <span className="px-2 py-0.5 bg-mint/20 text-mint rounded text-xs font-medium flex items-center gap-1">
                         Quick
                       </span>
                     )}
                   </div>
                   
                   {/* Title & Tagline */}
-                  <h3 className="font-semibold text-white">{rec.name}</h3>
-                  <p className="text-sm text-gray-400 mb-3">{rec.tagline}</p>
+                  <h3 className="font-semibold text-ink">{rec.name}</h3>
+                  <p className="text-sm text-ink-3 mb-3">{rec.tagline}</p>
                   
                   {/* Stats */}
                   <div className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-3">
-                      <span className="text-gray-500">
-                        <Clock className="w-4 h-4 inline mr-1" />
+                      <span className="text-ink-4">
                         {rec.buildTime}
                       </span>
-                      <span className="flex items-center gap-1 text-amber-400">
-                        <Star className="w-4 h-4 fill-current" />
+                      <span className="flex items-center gap-1 text-sun">
                         {rec.roi.overallScore}
                       </span>
                     </div>
-                    <span className="text-emerald-400 font-medium">
+                    <span className="text-mint font-medium">
                       {formatCurrency(rec.roi.monetary.monthlyValueMin)}/mo
                     </span>
                   </div>
@@ -498,60 +450,57 @@ export default function RecommenderPage() {
               if (!selectedTypeConfig) return null; // Safety check
 
               return (
-                <div className="bg-zinc-900/50 border border-white/10 rounded-2xl overflow-hidden">
+                <div className="bg-surface border border-line rounded-2xl overflow-hidden">
                   {/* Header */}
-                  <div className="p-6 border-b border-white/10">
+                  <div className="p-6 border-b border-line">
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-sm font-medium ${selectedTypeConfig.bgColor} ${selectedTypeConfig.color}`}>
-                          <selectedTypeConfig.icon className="w-4 h-4" />
                           {selectedTypeConfig.label}
                         </span>
                       <span className={`px-2 py-1 rounded text-xs font-medium ${
-                        selectedRec.complexity === 'simple' ? 'bg-emerald-500/20 text-emerald-400' :
-                        selectedRec.complexity === 'moderate' ? 'bg-amber-500/20 text-amber-400' :
-                        'bg-red-500/20 text-red-400'
+                        selectedRec.complexity === 'simple' ? 'bg-mint/20 text-mint' :
+                        selectedRec.complexity === 'moderate' ? 'bg-sun/20 text-sun' :
+                        'bg-danger/20 text-danger'
                       }`}>
                         {selectedRec.complexity}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1 px-3 py-1.5 bg-amber-500/20 rounded-lg">
-                      <Star className="w-5 h-5 text-amber-400 fill-current" />
-                      <span className="text-lg font-bold text-amber-400">{selectedRec.roi.overallScore}</span>
+                    <div className="flex items-center gap-1 px-3 py-1.5 bg-sun/20 rounded-lg">
+                      <span className="text-lg font-bold text-sun">{selectedRec.roi.overallScore}</span>
                     </div>
                   </div>
                   
                   <h2 className="text-2xl font-bold mb-1">{selectedRec.name}</h2>
-                  <p className="text-lg text-violet-400 mb-2">{selectedRec.tagline}</p>
-                  <p className="text-gray-400">{selectedRec.description}</p>
+                  <p className="text-lg text-ember mb-2">{selectedRec.tagline}</p>
+                  <p className="text-ink-3">{selectedRec.description}</p>
                 </div>
                 
                 {/* ROI Section */}
-                <div className="p-6 border-b border-white/10">
+                <div className="p-6 border-b border-line">
                   <h3 className="font-semibold mb-4 flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-emerald-400" />
                     Return on Investment
                   </h3>
                   
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-                    <div className="bg-zinc-800/50 rounded-xl p-3">
-                      <p className="text-xs text-gray-400 mb-1">Time Saved</p>
+                    <div className="bg-surface-2 rounded-xl p-3">
+                      <p className="text-xs text-ink-3 mb-1">Time Saved</p>
                       <p className="text-lg font-bold">{selectedRec.roi.monetary.timeSavedPerWeek}</p>
-                      <p className="text-xs text-gray-500">per week</p>
+                      <p className="text-xs text-ink-4">per week</p>
                     </div>
-                    <div className="bg-zinc-800/50 rounded-xl p-3">
-                      <p className="text-xs text-gray-400 mb-1">Monthly Value</p>
-                      <p className="text-lg font-bold text-emerald-400">
+                    <div className="bg-surface-2 rounded-xl p-3">
+                      <p className="text-xs text-ink-3 mb-1">Monthly Value</p>
+                      <p className="text-lg font-bold text-mint">
                         {formatCurrency(selectedRec.roi.monetary.monthlyValueMin)}-{formatCurrency(selectedRec.roi.monetary.monthlyValueMax)}
                       </p>
                     </div>
-                    <div className="bg-zinc-800/50 rounded-xl p-3">
-                      <p className="text-xs text-gray-400 mb-1">Build Time</p>
+                    <div className="bg-surface-2 rounded-xl p-3">
+                      <p className="text-xs text-ink-3 mb-1">Build Time</p>
                       <p className="text-lg font-bold">{selectedRec.buildTime}</p>
                     </div>
-                    <div className="bg-zinc-800/50 rounded-xl p-3">
-                      <p className="text-xs text-gray-400 mb-1">Yearly Value</p>
-                      <p className="text-lg font-bold text-violet-400">
+                    <div className="bg-surface-2 rounded-xl p-3">
+                      <p className="text-xs text-ink-3 mb-1">Yearly Value</p>
+                      <p className="text-lg font-bold text-ember">
                         {formatCurrency(selectedRec.roi.monetary.monthlyValueMax * 12)}
                       </p>
                     </div>
@@ -560,20 +509,18 @@ export default function RecommenderPage() {
                   {/* Revenue/Cost Cards */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {selectedRec.roi.monetary.revenueModel && (
-                      <div className="flex items-start gap-3 p-3 bg-violet-500/10 rounded-lg">
-                        <Gift className="w-5 h-5 text-violet-400 mt-0.5" />
+                      <div className="flex items-start gap-3 p-3 bg-ember/10 rounded-lg">
                         <div>
-                          <p className="text-sm font-medium text-violet-400">Revenue Potential</p>
-                          <p className="text-sm text-gray-400">{selectedRec.roi.monetary.revenueModel}</p>
+                          <p className="text-sm font-medium text-ember">Revenue Potential</p>
+                          <p className="text-sm text-ink-3">{selectedRec.roi.monetary.revenueModel}</p>
                         </div>
                       </div>
                     )}
                     {selectedRec.roi.monetary.costSavings && (
-                      <div className="flex items-start gap-3 p-3 bg-emerald-500/10 rounded-lg">
-                        <DollarSign className="w-5 h-5 text-emerald-400 mt-0.5" />
+                      <div className="flex items-start gap-3 p-3 bg-mint/10 rounded-lg">
                         <div>
-                          <p className="text-sm font-medium text-emerald-400">Cost Savings</p>
-                          <p className="text-sm text-gray-400">{selectedRec.roi.monetary.costSavings}</p>
+                          <p className="text-sm font-medium text-mint">Cost Savings</p>
+                          <p className="text-sm text-ink-3">{selectedRec.roi.monetary.costSavings}</p>
                         </div>
                       </div>
                     )}
@@ -582,18 +529,17 @@ export default function RecommenderPage() {
                 
                 {/* Type-Specific Info */}
                 {(selectedRec.triggers || selectedRec.aiCapabilities || selectedRec.integrations) && (
-                  <div className="p-6 border-b border-white/10">
+                  <div className="p-6 border-b border-line">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {selectedRec.triggers && selectedRec.triggers.length > 0 && (
                         <div>
-                          <h4 className="text-sm font-medium text-amber-400 mb-2 flex items-center gap-2">
-                            <Zap className="w-4 h-4" />
+                          <h4 className="text-sm font-medium text-sun mb-2 flex items-center gap-2">
                             Triggers
                           </h4>
                           <ul className="space-y-1">
                             {selectedRec.triggers.map((trigger, i) => (
-                              <li key={i} className="text-sm text-gray-400 flex items-center gap-2">
-                                <ChevronRight className="w-3 h-3 text-amber-400" />
+                              <li key={i} className="text-sm text-ink-3 flex items-center gap-2">
+                                <ChevronRight className="w-3 h-3 text-sun" />
                                 {trigger}
                               </li>
                             ))}
@@ -602,14 +548,13 @@ export default function RecommenderPage() {
                       )}
                       {selectedRec.aiCapabilities && selectedRec.aiCapabilities.length > 0 && (
                         <div>
-                          <h4 className="text-sm font-medium text-emerald-400 mb-2 flex items-center gap-2">
-                            <Bot className="w-4 h-4" />
+                          <h4 className="text-sm font-medium text-mint mb-2 flex items-center gap-2">
                             AI Capabilities
                           </h4>
                           <ul className="space-y-1">
                             {selectedRec.aiCapabilities.map((cap, i) => (
-                              <li key={i} className="text-sm text-gray-400 flex items-center gap-2">
-                                <ChevronRight className="w-3 h-3 text-emerald-400" />
+                              <li key={i} className="text-sm text-ink-3 flex items-center gap-2">
+                                <ChevronRight className="w-3 h-3 text-mint" />
                                 {cap}
                               </li>
                             ))}
@@ -618,13 +563,12 @@ export default function RecommenderPage() {
                       )}
                       {selectedRec.integrations && selectedRec.integrations.length > 0 && (
                         <div>
-                          <h4 className="text-sm font-medium text-cyan-400 mb-2 flex items-center gap-2">
-                            <Server className="w-4 h-4" />
+                          <h4 className="text-sm font-medium text-sky mb-2 flex items-center gap-2">
                             Integrations
                           </h4>
                           <div className="flex flex-wrap gap-2">
                             {selectedRec.integrations.map((int, i) => (
-                              <span key={i} className="px-2 py-1 bg-cyan-500/10 text-cyan-400 rounded text-xs">
+                              <span key={i} className="px-2 py-1 bg-sky/10 text-sky rounded text-xs">
                                 {int}
                               </span>
                             ))}
@@ -636,17 +580,16 @@ export default function RecommenderPage() {
                 )}
                 
                 {/* Benefits & Pain Points */}
-                <div className="p-6 border-b border-white/10">
+                <div className="p-6 border-b border-line">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                       <h4 className="font-medium mb-3 flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                         Benefits
                       </h4>
                       <ul className="space-y-2">
                         {selectedRec.roi.nonMonetary.benefits.map((benefit, i) => (
-                          <li key={i} className="text-sm text-gray-400 flex items-start gap-2">
-                            <ChevronRight className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                          <li key={i} className="text-sm text-ink-3 flex items-start gap-2">
+                            <ChevronRight className="w-4 h-4 text-mint mt-0.5 shrink-0" />
                             {benefit}
                           </li>
                         ))}
@@ -654,13 +597,12 @@ export default function RecommenderPage() {
                     </div>
                     <div>
                       <h4 className="font-medium mb-3 flex items-center gap-2">
-                        <Target className="w-4 h-4 text-violet-400" />
                         Problems Solved
                       </h4>
                       <ul className="space-y-2">
                         {selectedRec.roi.nonMonetary.painPointsSolved.map((pain, i) => (
-                          <li key={i} className="text-sm text-gray-400 flex items-start gap-2">
-                            <ChevronRight className="w-4 h-4 text-violet-400 mt-0.5 shrink-0" />
+                          <li key={i} className="text-sm text-ink-3 flex items-start gap-2">
+                            <ChevronRight className="w-4 h-4 text-ember mt-0.5 shrink-0" />
                             {pain}
                           </li>
                         ))}
@@ -670,33 +612,33 @@ export default function RecommenderPage() {
                 </div>
                 
                 {/* Tech & Similar */}
-                <div className="p-6 border-b border-white/10">
+                <div className="p-6 border-b border-line">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
-                      <h4 className="text-sm text-gray-400 mb-2">Tech Highlights</h4>
+                      <h4 className="text-sm text-ink-3 mb-2">Tech Highlights</h4>
                       <div className="flex flex-wrap gap-2">
                         {selectedRec.techHighlights.map((tech) => (
-                          <span key={tech} className="px-2 py-1 bg-white/5 rounded text-xs">
+                          <span key={tech} className="px-2 py-1 bg-surface rounded text-xs">
                             {tech}
                           </span>
                         ))}
                       </div>
                     </div>
                     <div>
-                      <h4 className="text-sm text-gray-400 mb-2">Similar To</h4>
+                      <h4 className="text-sm text-ink-3 mb-2">Similar To</h4>
                       <div className="flex flex-wrap gap-2">
                         {selectedRec.similarTools.map((tool) => (
-                          <span key={tool} className="px-2 py-1 bg-white/5 rounded text-xs">
+                          <span key={tool} className="px-2 py-1 bg-surface rounded text-xs">
                             {tool}
                           </span>
                         ))}
                       </div>
                     </div>
                     <div>
-                      <h4 className="text-sm text-gray-400 mb-2">Best For</h4>
+                      <h4 className="text-sm text-ink-3 mb-2">Best For</h4>
                       <div className="flex flex-wrap gap-2">
                         {selectedRec.bestFor.map((use) => (
-                          <span key={use} className="px-2 py-1 bg-violet-500/10 text-violet-400 rounded text-xs">
+                          <span key={use} className="px-2 py-1 bg-ember/10 text-ember rounded text-xs">
                             {use}
                           </span>
                         ))}
@@ -708,25 +650,24 @@ export default function RecommenderPage() {
                 {/* Prompt & Actions */}
                 <div className="p-6">
                   <h4 className="font-medium mb-3">Generation Prompt</h4>
-                  <div className="bg-zinc-800/50 rounded-xl p-4 mb-4">
-                    <p className="text-sm text-gray-300 whitespace-pre-wrap">{selectedRec.prompt}</p>
+                  <div className="bg-surface-2 rounded-xl p-4 mb-4">
+                    <p className="text-sm text-ink-2 whitespace-pre-wrap">{selectedRec.prompt}</p>
                   </div>
                   
                   <div className="flex flex-col sm:flex-row gap-3">
                     <button
                       onClick={() => startBuilding(selectedRec)}
-                      className="flex-1 px-6 py-3 bg-gradient-to-r from-violet-600 to-purple-600 text-white font-semibold rounded-xl hover:from-violet-500 hover:to-purple-500 transition-all flex items-center justify-center gap-2"
+                      className="flex-1 px-6 py-3 bg-ember text-white font-semibold rounded-xl transition-all flex items-center justify-center gap-2"
                     >
-                      <Rocket className="w-5 h-5" />
                       Build This Now
                     </button>
                     <button
                       onClick={() => copyPrompt(selectedRec.prompt, selectedRec.id)}
-                      className="px-6 py-3 bg-zinc-800 text-white font-medium rounded-xl hover:bg-zinc-700 transition-colors flex items-center justify-center gap-2"
+                      className="px-6 py-3 bg-surface-2 text-ink font-medium rounded-xl hover:bg-ink/10 transition-colors flex items-center justify-center gap-2"
                     >
                       {copiedId === selectedRec.id ? (
                         <>
-                          <Check className="w-5 h-5 text-emerald-400" />
+                          <Check className="w-5 h-5 text-mint" />
                           Copied!
                         </>
                       ) : (

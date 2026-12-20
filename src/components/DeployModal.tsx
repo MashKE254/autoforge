@@ -13,22 +13,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import {
-  X,
-  Rocket,
-  Globe,
-  Lock,
-  DollarSign,
-  Loader2,
-  Check,
-  ExternalLink,
-  Copy,
-  AlertCircle,
-  Sparkles,
-  ArrowRight,
-  Shield,
-  Zap,
-} from 'lucide-react';
+import { X, Loader2, Check, Copy } from 'lucide-react';
 
 interface DeployModalProps {
   isOpen: boolean;
@@ -146,26 +131,23 @@ export default function DeployModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       {/* Backdrop */}
       <div 
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/70"
         onClick={onClose}
       />
       
       {/* Modal */}
-      <div className="relative bg-[#1A1A1C] border border-white/10 rounded-2xl w-full max-w-lg mx-4 shadow-2xl overflow-hidden">
+      <div className="relative bg-surface border border-line rounded-2xl w-full max-w-lg mx-4 shadow-[var(--shadow-lift)] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-white/10">
+        <div className="flex items-center justify-between p-6 border-b border-line">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-500 flex items-center justify-center">
-              <Rocket className="w-5 h-5 text-white" />
-            </div>
             <div>
-              <h2 className="text-lg font-semibold text-white">Deploy Your App</h2>
-              <p className="text-sm text-gray-400">{appName}</p>
+              <h2 className="text-lg font-semibold text-ink">Deploy Your App</h2>
+              <p className="text-sm text-ink-3">{appName}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
+            className="p-2 text-ink-3 hover:text-ink rounded-lg hover:bg-surface-2 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -177,7 +159,7 @@ export default function DeployModal({
             <>
               {/* Deployment Type Selection */}
               <div className="space-y-3 mb-6">
-                <label className="text-sm font-medium text-gray-300">
+                <label className="text-sm font-medium text-ink-2">
                   How do you want to deploy?
                 </label>
                 
@@ -186,42 +168,35 @@ export default function DeployModal({
                   onClick={() => setDeploymentType('personal')}
                   className={`w-full p-4 rounded-xl border-2 text-left transition-all ${
                     deploymentType === 'personal'
-                      ? 'border-violet-500 bg-violet-500/10'
-                      : 'border-white/10 bg-white/5 hover:border-white/20'
+                      ? 'border-ember bg-ember/10'
+                      : 'border-line bg-surface hover:border-line-strong'
                   }`}
                 >
                   <div className="flex items-start gap-4">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                      deploymentType === 'personal' 
-                        ? 'bg-violet-500/20 text-violet-400' 
-                        : 'bg-white/10 text-gray-400'
-                    }`}>
-                      <Lock className="w-5 h-5" />
-                    </div>
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="font-medium text-white">Personal Use</span>
-                        <span className="px-2 py-0.5 text-xs font-medium bg-green-500/20 text-green-400 rounded-full">
+                        <span className="font-medium text-ink">Personal Use</span>
+                        <span className="px-2 py-0.5 text-xs font-medium bg-mint/20 text-mint rounded-full">
                           Free
                         </span>
                       </div>
-                      <p className="text-sm text-gray-400">
+                      <p className="text-sm text-ink-3">
                         Deploy for yourself or your team. No Stripe needed. Add monetization later.
                       </p>
                       <div className="flex flex-wrap gap-2 mt-3">
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                          <Check className="w-3 h-3 text-green-400" /> Live URL
+                        <span className="inline-flex items-center gap-1 text-xs text-ink-4">
+                          <Check className="w-3 h-3 text-mint" /> Live URL
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                          <Check className="w-3 h-3 text-green-400" /> SSL Certificate
+                        <span className="inline-flex items-center gap-1 text-xs text-ink-4">
+                          <Check className="w-3 h-3 text-mint" /> SSL Certificate
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                          <Check className="w-3 h-3 text-green-400" /> Unlimited Visitors
+                        <span className="inline-flex items-center gap-1 text-xs text-ink-4">
+                          <Check className="w-3 h-3 text-mint" /> Unlimited Visitors
                         </span>
                       </div>
                     </div>
                     {deploymentType === 'personal' && (
-                      <Check className="w-5 h-5 text-violet-400" />
+                      <Check className="w-5 h-5 text-ember" />
                     )}
                   </div>
                 </button>
@@ -231,53 +206,45 @@ export default function DeployModal({
                   onClick={() => setDeploymentType('public')}
                   className={`w-full p-4 rounded-xl border-2 text-left transition-all ${
                     deploymentType === 'public'
-                      ? 'border-violet-500 bg-violet-500/10'
-                      : 'border-white/10 bg-white/5 hover:border-white/20'
+                      ? 'border-ember bg-ember/10'
+                      : 'border-line bg-surface hover:border-line-strong'
                   }`}
                 >
                   <div className="flex items-start gap-4">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                      deploymentType === 'public' 
-                        ? 'bg-violet-500/20 text-violet-400' 
-                        : 'bg-white/10 text-gray-400'
-                    }`}>
-                      <Globe className="w-5 h-5" />
-                    </div>
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="font-medium text-white">Public Business</span>
-                        <span className="px-2 py-0.5 text-xs font-medium bg-violet-500/20 text-violet-400 rounded-full">
+                        <span className="font-medium text-ink">Public Business</span>
+                        <span className="px-2 py-0.5 text-xs font-medium bg-ember/20 text-ember rounded-full">
                           Monetize
                         </span>
                       </div>
-                      <p className="text-sm text-gray-400">
+                      <p className="text-sm text-ink-3">
                         Deploy & monetize your app. Requires Stripe Connect to receive payments.
                       </p>
                       <div className="flex flex-wrap gap-2 mt-3">
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                          <Check className="w-3 h-3 text-green-400" /> Everything in Personal
+                        <span className="inline-flex items-center gap-1 text-xs text-ink-4">
+                          <Check className="w-3 h-3 text-mint" /> Everything in Personal
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                          <DollarSign className="w-3 h-3 text-yellow-400" /> Accept Payments
+                        <span className="inline-flex items-center gap-1 text-xs text-ink-4">
+                           Accept Payments
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                          <Zap className="w-3 h-3 text-blue-400" /> Analytics
+                        <span className="inline-flex items-center gap-1 text-xs text-ink-4">
+                           Analytics
                         </span>
                       </div>
                     </div>
                     {deploymentType === 'public' && (
-                      <Check className="w-5 h-5 text-violet-400" />
+                      <Check className="w-5 h-5 text-ember" />
                     )}
                   </div>
                 </button>
               </div>
 
               {/* Info Box */}
-              <div className="bg-white/5 rounded-xl p-4 mb-6">
+              <div className="bg-surface rounded-xl p-4 mb-6">
                 <div className="flex items-start gap-3">
-                  <Sparkles className="w-5 h-5 text-violet-400 mt-0.5" />
                   <div>
-                    <p className="text-sm text-gray-300">
+                    <p className="text-sm text-ink-2">
                       {deploymentType === 'personal' ? (
                         <>
                           Your app will be deployed to Vercel with a unique URL. 
@@ -297,11 +264,9 @@ export default function DeployModal({
               {/* Deploy Button */}
               <button
                 onClick={handleDeploy}
-                className="w-full py-3 px-4 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-medium rounded-xl hover:from-violet-500 hover:to-indigo-500 transition-all shadow-lg shadow-violet-500/25 flex items-center justify-center gap-2"
+                className="w-full py-3 px-4 bg-ember text-white font-medium rounded-xl transition-all flex items-center justify-center gap-2"
               >
-                <Rocket className="w-4 h-4" />
                 Deploy to Vercel
-                <ArrowRight className="w-4 h-4" />
               </button>
             </>
           )}
@@ -309,17 +274,16 @@ export default function DeployModal({
           {status === 'deploying' && (
             <div className="py-12 text-center">
               <div className="w-16 h-16 mx-auto mb-6 relative">
-                <div className="absolute inset-0 rounded-full border-4 border-violet-500/20" />
-                <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-violet-500 animate-spin" />
-                <Rocket className="absolute inset-0 m-auto w-6 h-6 text-violet-400" />
+                <div className="absolute inset-0 rounded-full border-4 border-ember/20" />
+                <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-ember animate-spin" />
               </div>
-              <h3 className="text-lg font-semibold text-white mb-2">
+              <h3 className="text-lg font-semibold text-ink mb-2">
                 Deploying Your App
               </h3>
-              <p className="text-gray-400 text-sm mb-4">
+              <p className="text-ink-3 text-sm mb-4">
                 Building and deploying to Vercel...
               </p>
-              <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
+              <div className="flex items-center justify-center gap-2 text-xs text-ink-4">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 This usually takes 1-2 minutes
               </div>
@@ -328,32 +292,30 @@ export default function DeployModal({
 
           {status === 'success' && (
             <div className="py-8 text-center">
-              <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-green-500/20 flex items-center justify-center">
-                <Check className="w-8 h-8 text-green-400" />
+              <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-mint/20 flex items-center justify-center">
               </div>
-              <h3 className="text-lg font-semibold text-white mb-2">
-                Successfully Deployed! 🎉
-              </h3>
-              <p className="text-gray-400 text-sm mb-6">
+              <h3 className="text-lg font-semibold text-ink mb-2">
+                Successfully Deployed!               </h3>
+              <p className="text-ink-3 text-sm mb-6">
                 Your app is now live and accessible to the world.
               </p>
 
               {/* URL Display */}
-              <div className="bg-white/5 rounded-xl p-4 mb-6">
+              <div className="bg-surface rounded-xl p-4 mb-6">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+                  <div className="w-2 h-2 rounded-full bg-mint animate-pulse" />
                   <input
                     type="text"
                     readOnly
                     value={deploymentUrl}
-                    className="flex-1 bg-transparent text-white text-sm outline-none"
+                    className="flex-1 bg-transparent text-ink text-sm outline-none"
                   />
                   <button
                     onClick={handleCopyUrl}
-                    className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
+                    className="p-2 text-ink-3 hover:text-ink rounded-lg hover:bg-surface-2 transition-colors"
                   >
                     {copied ? (
-                      <Check className="w-4 h-4 text-green-400" />
+                      <Check className="w-4 h-4 text-mint" />
                     ) : (
                       <Copy className="w-4 h-4" />
                     )}
@@ -367,9 +329,8 @@ export default function DeployModal({
                   href={deploymentUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 py-3 px-4 bg-white text-black font-medium rounded-xl hover:bg-gray-100 transition-colors flex items-center justify-center gap-2"
+                  className="flex-1 py-3 px-4 bg-ink text-canvas font-medium rounded-xl hover:bg-ink/85 transition-colors flex items-center justify-center gap-2"
                 >
-                  <ExternalLink className="w-4 h-4" />
                   Visit App
                 </a>
                 {deploymentType === 'personal' && (
@@ -378,9 +339,8 @@ export default function DeployModal({
                       // Navigate to monetization page
                       window.location.href = `/dashboard/apps/${jobId}/monetize`;
                     }}
-                    className="flex-1 py-3 px-4 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-medium rounded-xl hover:from-violet-500 hover:to-indigo-500 transition-all flex items-center justify-center gap-2"
+                    className="flex-1 py-3 px-4 bg-ember text-white font-medium rounded-xl transition-all flex items-center justify-center gap-2"
                   >
-                    <DollarSign className="w-4 h-4" />
                     Add Monetization
                   </button>
                 )}
@@ -389,7 +349,7 @@ export default function DeployModal({
               {/* Close hint */}
               <button
                 onClick={onClose}
-                className="mt-4 text-sm text-gray-500 hover:text-gray-400 transition-colors"
+                className="mt-4 text-sm text-ink-4 hover:text-ink-3 transition-colors"
               >
                 Close this dialog
               </button>
@@ -398,21 +358,18 @@ export default function DeployModal({
 
           {status === 'error' && (
             <div className="py-8 text-center">
-              <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-red-500/20 flex items-center justify-center">
-                <AlertCircle className="w-8 h-8 text-red-400" />
-              </div>
-              <h3 className="text-lg font-semibold text-white mb-2">
+              <h3 className="text-lg font-semibold text-ink mb-2">
                 Deployment Failed
               </h3>
-              <p className="text-gray-400 text-sm mb-2">
+              <p className="text-ink-3 text-sm mb-2">
                 {error || 'Something went wrong during deployment.'}
               </p>
-              <p className="text-xs text-gray-500 mb-6">
+              <p className="text-xs text-ink-4 mb-6">
                 Please try again or contact support if the issue persists.
               </p>
               <button
                 onClick={() => setStatus('idle')}
-                className="py-3 px-6 bg-white/10 text-white font-medium rounded-xl hover:bg-white/20 transition-colors"
+                className="py-3 px-6 bg-surface-2 text-ink font-medium rounded-xl hover:bg-ink/10 transition-colors"
               >
                 Try Again
               </button>

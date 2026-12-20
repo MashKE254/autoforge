@@ -1,67 +1,38 @@
 'use client';
 
 /**
- * AI Workspace - AutoForge 2.0
- * 
- * File: src/components/ai-workspace.tsx
- * 
- * Features:
- * - Dark theme with subtle gradients
- * - WebContainer sandbox preview (instant, simulated)
- * - Live preview mode (real infrastructure)
- * - Monaco code editor
- * - Terminal output
- * - Download as ZIP
- * - "Go Live" button for managed infrastructure provisioning
- * - Deploy to Vercel
- * - Optional monetization with Stripe Connect
- * - Sandbox vs Live mode indicator
+ * AI Workspace: where a finished build lives.
+ *
+ * - Assistant (left): the brief, measured facts, and a chat that edits the
+ *   project through /api/creations/[id]/update.
+ * - Preview: the app running in a WebContainer in the browser (sandbox), or
+ *   on real infrastructure after "Go live", at desktop, tablet or phone size.
+ * - Code: file tree and Monaco editor. Quality: the measured report.
+ *   Console: the sandbox's output.
+ * - Download as ZIP, Go live, Deploy, Monetize, and Upgrade for free previews.
  */
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Send,
-  Code,
-  Eye,
-  Download,
-  Sparkles,
-  FileCode,
-  Loader2,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Terminal,
-  ClipboardCheck,
-  RefreshCw,
-  ExternalLink,
-  FolderTree,
-  MessageSquare,
-  Copy,
-  Check,
-  Rocket,
-  DollarSign,
-  AlertCircle,
-  Zap,
-  Database,
-  Shield,
-  Globe,
-} from 'lucide-react';
-import QualityReportPanel from './quality-report-panel';
-import type { QualityReport } from '@/lib/generation/quality-report';
+import Link from 'next/link';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
-import { WebContainer } from '@webcontainer/api';
+import type { WebContainer } from '@webcontainer/api';
+import { LogoMark } from '@/components/brand/logo';
+import QualityReportPanel from './quality-report-panel';
+import type { QualityReport } from '@/lib/generation/quality-report';
 import WebContainerManager from '@/lib/webcontainer-manager';
-import { ActionRunner, Action } from '@/lib/action-runner';
+import { ActionRunner, type Action } from '@/lib/action-runner';
 import { getNextJsTemplate, mergeWithTemplate } from '@/lib/templates';
 import { sanitizeFilesForWebContainer } from '@/lib/webcontainer-utils';
 import DeployModal from '@/components/DeployModal';
 import MonetizeModal from '@/components/monetization/monetizeModal';
-
-// ============================================================================
-// TYPES
-// ============================================================================
+import { MiniSketch, appNameFrom } from '@/components/build/sketch-board';
+import { AssistantPanel, type ChatMessage, type ChangedFile } from '@/components/workspace/assistant-panel';
+import { FileTree, type FileNode } from '@/components/workspace/file-tree';
+import { GoLiveModal } from '@/components/workspace/go-live-modal';
+import { UpgradeModal, type UpgradeTier } from '@/components/workspace/upgrade-modal';
+import { cn } from '@/lib/utils';
 
 interface InitialFile {
   path: string;
@@ -78,1043 +49,261 @@ interface PlanStep {
 interface AIWorkspaceProps {
   plan: PlanStep[];
   projectName: string;
+  /** The original prompt, shown as the brief. */
+  prompt?: string;
+  /** Open the Code view on this file. */
+  initialFile?: string;
   jobId: string;
   initialFiles?: InitialFile[];
   generationMode?: 'PREVIEW' | 'PERSONAL' | 'SAAS' | 'SAAS_UPGRADE';
   qualityReport?: QualityReport | null;
 }
 
-interface Message {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: Date;
-}
-
-interface FileNode {
-  name: string;
-  path: string;
-  content: string;
-  language: string;
-}
-
+type View = 'preview' | 'code' | 'quality' | 'console';
+type Device = 'desktop' | 'tablet' | 'phone';
 type PreviewMode = 'sandbox' | 'live';
-type ProvisioningStep = 'database' | 'auth' | 'payments' | 'deploy';
-type ProvisioningStatus = 'idle' | 'provisioning' | 'ready' | 'error';
 
-// ============================================================================
-// UTILITY FUNCTIONS
-// ============================================================================
+const SERVER_CMD = 'npm run dev -- --port 3000 --hostname 0.0.0.0';
 
 function detectLanguageFromPath(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() || '';
   const map: Record<string, string> = {
-    ts: 'typescript',
-    tsx: 'typescript',
-    js: 'javascript',
-    jsx: 'javascript',
-    json: 'json',
-    css: 'css',
-    md: 'markdown',
-    html: 'html',
-    mjs: 'javascript',
-    prisma: 'prisma',
-    yml: 'yaml',
-    yaml: 'yaml',
-    sql: 'sql',
+    ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript',
+    json: 'json', css: 'css', md: 'markdown', html: 'html', prisma: 'prisma', yml: 'yaml', yaml: 'yaml', sql: 'sql',
   };
   return map[ext] || 'plaintext';
 }
 
-function groupFilesByFolder(files: FileNode[]): Record<string, FileNode[]> {
-  const groups: Record<string, FileNode[]> = { '/': [] };
-
-  files.forEach((file) => {
-    const parts = file.path.split('/');
-    if (parts.length === 1) {
-      groups['/'].push(file);
-    } else {
-      const folder = parts.slice(0, -1).join('/');
-      if (!groups[folder]) {
-        groups[folder] = [];
-      }
-      groups[folder].push(file);
-    }
-  });
-
-  return groups;
+function toNode(path: string, content: string, language?: string): FileNode {
+  return { name: path.split('/').pop() || path, path, content, language: language || detectLanguageFromPath(path) };
 }
 
-// Detect available routes from generated files
-function detectRoutes(files: FileNode[]): Array<{ path: string; label: string; icon: string }> {
-  const routes: Array<{ path: string; label: string; icon: string }> = [];
-
-  // Check for common route patterns
-  const routePatterns = [
-    { pattern: /^app\/dashboard\/page\.tsx?$/, path: '/dashboard', label: 'App', icon: '🎯' },
-    { pattern: /^app\/\(app\)\/dashboard\/page\.tsx?$/, path: '/dashboard', label: 'App', icon: '🎯' },
-    { pattern: /^app\/page\.tsx?$/, path: '/', label: 'Landing', icon: '🏠' },
-    { pattern: /^app\/\(marketing\)\/page\.tsx?$/, path: '/', label: 'Landing', icon: '🏠' },
-    { pattern: /^app\/pricing\/page\.tsx?$/, path: '/pricing', label: 'Pricing', icon: '💰' },
-    { pattern: /^app\/\(marketing\)\/pricing\/page\.tsx?$/, path: '/pricing', label: 'Pricing', icon: '💰' },
-    { pattern: /^app\/settings\/page\.tsx?$/, path: '/settings', label: 'Settings', icon: '⚙️' },
-    { pattern: /^app\/\(app\)\/settings\/page\.tsx?$/, path: '/settings', label: 'Settings', icon: '⚙️' },
-    { pattern: /^app\/billing\/page\.tsx?$/, path: '/billing', label: 'Billing', icon: '💳' },
-    { pattern: /^app\/\(app\)\/billing\/page\.tsx?$/, path: '/billing', label: 'Billing', icon: '💳' },
+// Routes worth a shortcut in the preview, from the files that exist.
+function detectRoutes(files: FileNode[]): Array<{ path: string; label: string }> {
+  const patterns = [
+    { re: /^app\/(\(app\)\/)?dashboard\/page\.tsx?$/, path: '/dashboard', label: 'App' },
+    { re: /^app\/(\(marketing\)\/)?page\.tsx?$/, path: '/', label: 'Landing' },
+    { re: /^app\/(\(marketing\)\/)?pricing\/page\.tsx?$/, path: '/pricing', label: 'Pricing' },
+    { re: /^app\/(\(app\)\/)?settings\/page\.tsx?$/, path: '/settings', label: 'Settings' },
+    { re: /^app\/(\(app\)\/)?billing\/page\.tsx?$/, path: '/billing', label: 'Billing' },
   ];
-
-  const foundRoutes = new Set<string>();
-
-  files.forEach((file) => {
-    for (const { pattern, path, label, icon } of routePatterns) {
-      if (pattern.test(file.path) && !foundRoutes.has(path)) {
-        routes.push({ path, label, icon });
-        foundRoutes.add(path);
-      }
-    }
-  });
-
-  // Sort routes so App comes first, Landing second, then others
-  return routes.sort((a, b) => {
-    const order = ['/dashboard', '/', '/pricing', '/settings', '/billing'];
-    return order.indexOf(a.path) - order.indexOf(b.path);
-  });
+  const order = ['/dashboard', '/', '/pricing', '/settings', '/billing'];
+  const found = new Map<string, string>();
+  for (const f of files) for (const p of patterns) if (p.re.test(f.path)) found.set(p.path, p.label);
+  return [...found].map(([path, label]) => ({ path, label })).sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path));
 }
-
-// ============================================================================
-// FILE TREE COMPONENT
-// ============================================================================
-
-function FileTree({
-  files,
-  selectedFile,
-  onSelectFile,
-}: {
-  files: FileNode[];
-  selectedFile: FileNode | null;
-  onSelectFile: (file: FileNode) => void;
-}) {
-  const groupedFiles = groupFilesByFolder(files);
-  const sortedFolders = Object.keys(groupedFiles).sort();
-
-  return (
-    <div className="p-2 text-sm">
-      {sortedFolders.map((folder) => (
-        <div key={folder} className="mb-2">
-          {folder !== '/' && (
-            <div className="flex items-center gap-1 px-2 py-1 text-gray-500 text-xs font-medium uppercase">
-              <FolderTree className="w-3 h-3" />
-              {folder}
-            </div>
-          )}
-          {groupedFiles[folder].map((file) => (
-            <button
-              key={file.path}
-              onClick={() => onSelectFile(file)}
-              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors ${
-                selectedFile?.path === file.path
-                  ? 'bg-white/10 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <FileCode className="w-4 h-4 shrink-0" />
-              <span className="truncate">{file.name}</span>
-            </button>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ============================================================================
-// GO LIVE MODAL COMPONENT
-// ============================================================================
-
-function GoLiveModal({
-  isOpen,
-  onClose,
-  jobId,
-  appName,
-  onSuccess,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  jobId: string;
-  appName: string;
-  onSuccess: (url: string, managedProjectId: string) => void;
-}) {
-  const [status, setStatus] = useState<ProvisioningStatus>('idle');
-  const [currentStep, setCurrentStep] = useState<ProvisioningStep | null>(null);
-  const [completedSteps, setCompletedSteps] = useState<Set<ProvisioningStep>>(new Set());
-  const [error, setError] = useState<string | null>(null);
-  const [liveUrl, setLiveUrl] = useState<string | null>(null);
-  const [managedProjectId, setManagedProjectId] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  const STEPS: { id: ProvisioningStep; label: string; description: string; icon: React.ElementType }[] = [
-    { id: 'database', label: 'Database', description: 'Provisioning PostgreSQL database', icon: Database },
-    { id: 'auth', label: 'Authentication', description: 'Setting up Clerk auth', icon: Shield },
-    { id: 'payments', label: 'Payments', description: 'Configuring Stripe', icon: DollarSign },
-    { id: 'deploy', label: 'Deployment', description: 'Deploying to Vercel', icon: Globe },
-  ];
-
-  // Reset on open
-  useEffect(() => {
-    if (isOpen) {
-      setStatus('idle');
-      setCurrentStep(null);
-      setCompletedSteps(new Set());
-      setError(null);
-      setLiveUrl(null);
-    }
-  }, [isOpen]);
-
-  // Poll for status
-  useEffect(() => {
-    if (!managedProjectId || status !== 'provisioning') return;
-
-    const pollInterval = setInterval(async () => {
-      try {
-        const response = await fetch(`/api/go-live?id=${managedProjectId}`);
-        const data = await response.json();
-
-        if (data.status === 'PREVIEW_READY' || data.status === 'DEPLOYED') {
-          setLiveUrl(data.url);
-          setStatus('ready');
-          setCompletedSteps(new Set(['database', 'auth', 'payments', 'deploy']));
-          clearInterval(pollInterval);
-          onSuccess(data.url, managedProjectId);
-        } else if (data.status === 'ERROR') {
-          setError(data.error || 'Provisioning failed');
-          setStatus('error');
-          clearInterval(pollInterval);
-        } else if (data.step) {
-          const stepMap: Record<string, ProvisioningStep> = {
-            database: 'database',
-            auth: 'auth',
-            payments: 'payments',
-            preview: 'deploy',
-            deploy: 'deploy',
-          };
-          const step = stepMap[data.step];
-          if (step) {
-            setCurrentStep(step);
-            const stepOrder: ProvisioningStep[] = ['database', 'auth', 'payments', 'deploy'];
-            const idx = stepOrder.indexOf(step);
-            setCompletedSteps(new Set(stepOrder.slice(0, idx)));
-          }
-        }
-      } catch (err) {
-        console.error('Polling error:', err);
-      }
-    }, 2000);
-
-    return () => clearInterval(pollInterval);
-  }, [managedProjectId, status, onSuccess]);
-
-  const handleGoLive = async () => {
-    setStatus('provisioning');
-    setError(null);
-    setCurrentStep('database');
-
-    try {
-      const response = await fetch('/api/go-live', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ generationJobId: jobId }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to start provisioning');
-      }
-
-      setManagedProjectId(data.managedProjectId);
-
-      if (data.previewUrl) {
-        setLiveUrl(data.previewUrl);
-        setStatus('ready');
-        setCompletedSteps(new Set(['database', 'auth', 'payments', 'deploy']));
-        onSuccess(data.previewUrl, data.managedProjectId);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-      setStatus('error');
-    }
-  };
-
-  const handleCopyUrl = () => {
-    if (liveUrl) {
-      navigator.clipboard.writeText(liveUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const getStepStatus = (stepId: ProvisioningStep): 'pending' | 'active' | 'complete' => {
-    if (completedSteps.has(stepId)) return 'complete';
-    if (currentStep === stepId) return 'active';
-    return 'pending';
-  };
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
-
-      <div className="relative bg-zinc-900 border border-white/10 rounded-2xl w-full max-w-lg mx-4 shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-green-500 to-emerald-500 flex items-center justify-center">
-              <Zap className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-white">Go Live</h2>
-              <p className="text-sm text-gray-400">{appName}</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/5"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-6">
-          {status === 'idle' && (
-            <>
-              <div className="mb-6">
-                <h3 className="text-sm font-medium text-gray-400 mb-3">
-                  We&apos;ll automatically set up:
-                </h3>
-                <div className="space-y-3">
-                  {STEPS.map((step) => (
-                    <div key={step.id} className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                        <step.icon className="w-4 h-4 text-violet-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-white">{step.label}</p>
-                        <p className="text-xs text-gray-500">{step.description}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-green-500/10 border border-green-500/20 mb-6">
-                <Sparkles className="w-4 h-4 text-green-400" />
-                <span className="text-sm text-green-300">
-                  Takes about 2-3 minutes. No configuration needed.
-                </span>
-              </div>
-
-              <button
-                onClick={handleGoLive}
-                className="w-full py-3 px-4 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-medium rounded-xl hover:from-green-500 hover:to-emerald-500 transition-all shadow-lg shadow-green-500/25 flex items-center justify-center gap-2"
-              >
-                <Zap className="w-4 h-4" />
-                Go Live Now
-              </button>
-            </>
-          )}
-
-          {status === 'provisioning' && (
-            <div className="space-y-4">
-              <div className="text-center mb-6">
-                <div className="w-16 h-16 mx-auto mb-4 relative">
-                  <div className="absolute inset-0 rounded-full border-4 border-green-500/20" />
-                  <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-green-500 animate-spin" />
-                  <Zap className="absolute inset-0 m-auto w-6 h-6 text-green-400" />
-                </div>
-                <h3 className="text-lg font-semibold text-white">Setting Up Your App</h3>
-                <p className="text-sm text-gray-400">This takes about 2-3 minutes</p>
-              </div>
-
-              <div className="space-y-2">
-                {STEPS.map((step) => {
-                  const stepStatus = getStepStatus(step.id);
-                  return (
-                    <div
-                      key={step.id}
-                      className={`flex items-center gap-3 p-3 rounded-lg transition-colors ${
-                        stepStatus === 'active'
-                          ? 'bg-green-500/10 border border-green-500/20'
-                          : stepStatus === 'complete'
-                          ? 'bg-emerald-500/10 border border-emerald-500/20'
-                          : 'bg-white/5 border border-transparent'
-                      }`}
-                    >
-                      <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                          stepStatus === 'active'
-                            ? 'bg-green-500/20'
-                            : stepStatus === 'complete'
-                            ? 'bg-emerald-500/20'
-                            : 'bg-white/5'
-                        }`}
-                      >
-                        {stepStatus === 'complete' ? (
-                          <Check className="w-4 h-4 text-emerald-400" />
-                        ) : stepStatus === 'active' ? (
-                          <Loader2 className="w-4 h-4 text-green-400 animate-spin" />
-                        ) : (
-                          <step.icon className="w-4 h-4 text-gray-500" />
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <p
-                          className={`text-sm font-medium ${
-                            stepStatus === 'active'
-                              ? 'text-green-300'
-                              : stepStatus === 'complete'
-                              ? 'text-emerald-300'
-                              : 'text-gray-500'
-                          }`}
-                        >
-                          {step.label}
-                        </p>
-                        {stepStatus === 'active' && (
-                          <p className="text-xs text-green-400">{step.description}</p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {status === 'ready' && liveUrl && (
-            <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-green-500/20 flex items-center justify-center">
-                <Check className="w-8 h-8 text-green-400" />
-              </div>
-              <h3 className="text-xl font-semibold text-white mb-2">Your App is Live! 🎉</h3>
-              <p className="text-gray-400 text-sm mb-6">
-                Database, auth, and payments are all configured.
-              </p>
-
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-white/5 border border-white/10 mb-4">
-                <Globe className="w-4 h-4 text-gray-400" />
-                <span className="flex-1 text-sm text-white truncate">{liveUrl}</span>
-                <button
-                  onClick={handleCopyUrl}
-                  className="p-1.5 rounded hover:bg-white/10 transition-colors"
-                >
-                  {copied ? (
-                    <Check className="w-4 h-4 text-green-400" />
-                  ) : (
-                    <Copy className="w-4 h-4 text-gray-400" />
-                  )}
-                </button>
-              </div>
-
-              <div className="flex gap-3">
-                <a
-                  href={liveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 py-2.5 px-4 bg-white text-black font-medium rounded-lg hover:bg-gray-100 transition-colors flex items-center justify-center gap-2"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Open App
-                </a>
-                <button
-                  onClick={onClose}
-                  className="flex-1 py-2.5 px-4 bg-white/10 text-white font-medium rounded-lg hover:bg-white/20 transition-colors"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          )}
-
-          {status === 'error' && (
-            <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-500/20 flex items-center justify-center">
-                <AlertCircle className="w-8 h-8 text-red-400" />
-              </div>
-              <h3 className="text-lg font-semibold text-white mb-2">Something Went Wrong</h3>
-              <p className="text-red-400 text-sm mb-6">{error}</p>
-              <button
-                onClick={handleGoLive}
-                className="py-2.5 px-6 bg-white/10 text-white font-medium rounded-lg hover:bg-white/20 transition-colors"
-              >
-                Try Again
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// SANDBOX BANNER COMPONENT
-// ============================================================================
-
-function SandboxBanner({ onGoLive }: { onGoLive: () => void }) {
-  return (
-    <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between">
-      <div className="flex items-center gap-2 text-amber-400 text-sm">
-        <AlertCircle className="w-4 h-4" />
-        <span>
-          <strong>Sandbox Preview:</strong> Database and auth are simulated. Go live to make it real.
-        </span>
-      </div>
-      <button
-        onClick={onGoLive}
-        className="px-3 py-1 text-xs font-medium bg-amber-500 text-black rounded hover:bg-amber-400 transition-colors flex items-center gap-1"
-      >
-        <Zap className="w-3 h-3" />
-        Go Live
-      </button>
-    </div>
-  );
-}
-
-// ============================================================================
-// LIVE BANNER COMPONENT
-// ============================================================================
-
-function LiveBanner({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className="bg-green-500/10 border-b border-green-500/20 px-4 py-2 flex items-center justify-between">
-      <div className="flex items-center gap-2 text-green-400 text-sm">
-        <Check className="w-4 h-4" />
-        <span>
-          <strong>Live:</strong> Your app is running with real infrastructure.
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-green-300 truncate max-w-[200px]">{url}</span>
-        <button
-          onClick={handleCopy}
-          className="p-1 text-green-400 hover:text-green-300 transition-colors"
-        >
-          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-        </button>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="p-1 text-green-400 hover:text-green-300 transition-colors"
-        >
-          <ExternalLink className="w-3 h-3" />
-        </a>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// PREVIEW BANNER COMPONENT
-// ============================================================================
-
-function PreviewBanner({ onUpgrade }: { onUpgrade: () => void }) {
-  return (
-    <div className="bg-violet-500/10 border-b border-violet-500/20 px-4 py-2 flex items-center justify-between">
-      <div className="flex items-center gap-2 text-violet-400 text-sm">
-        <Sparkles className="w-4 h-4" />
-        <span>
-          <strong>FREE Preview:</strong> This is a fully simulated app with live mock APIs, seeded data, and background activity. Upgrade to production for real infrastructure.
-        </span>
-      </div>
-      <button
-        onClick={onUpgrade}
-        className="px-3 py-1 text-xs font-medium bg-gradient-to-r from-violet-600 to-purple-600 text-white rounded hover:from-violet-500 hover:to-purple-500 transition-all flex items-center gap-1"
-      >
-        <Rocket className="w-3 h-3" />
-        Upgrade to Production
-      </button>
-    </div>
-  );
-}
-
-// ============================================================================
-// PRICING MODAL COMPONENT
-// ============================================================================
-
-function PricingModal({
-  isOpen,
-  onClose,
-  jobId,
-  appName,
-  originalPrompt,
-  onUpgrade,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  jobId: string;
-  appName: string;
-  originalPrompt: string;
-  onUpgrade: (mode: 'PERSONAL' | 'SINGLE_USER' | 'SAAS') => void;
-}) {
-  const [selectedTier, setSelectedTier] = useState<'PERSONAL' | 'SINGLE_USER' | 'SAAS' | null>(null);
-  const [isUpgrading, setIsUpgrading] = useState(false);
-
-  const tiers = [
-    {
-      id: 'PERSONAL' as const,
-      name: 'Personal',
-      price: '$9',
-      description: 'Simple tools for personal use',
-      features: [
-        'localStorage data persistence',
-        'No authentication required',
-        'Single-page application',
-        'Perfect for personal productivity tools',
-        'Download full source code',
-      ],
-      icon: '🛠️',
-      color: 'from-blue-600 to-cyan-600',
-      borderColor: 'border-blue-500/20',
-      bgColor: 'bg-blue-500/10',
-    },
-    {
-      id: 'SINGLE_USER' as const,
-      name: 'Single User',
-      price: '$29',
-      description: 'Production-grade app for one user',
-      features: [
-        'Real PostgreSQL database (Supabase)',
-        'No authentication (single user)',
-        'Server actions & API routes',
-        'Production-ready code quality',
-        'Download full source code',
-      ],
-      icon: '🚀',
-      color: 'from-violet-600 to-purple-600',
-      borderColor: 'border-violet-500/20',
-      bgColor: 'bg-violet-500/10',
-      recommended: true,
-    },
-    {
-      id: 'SAAS' as const,
-      name: 'SaaS',
-      price: '$99',
-      description: 'Full SaaS with auth & payments',
-      features: [
-        'PostgreSQL database (Supabase)',
-        'Clerk authentication (multi-user)',
-        'Stripe payments integration',
-        'Multi-tenant architecture',
-        'Enterprise-grade code quality',
-      ],
-      icon: '💎',
-      color: 'from-emerald-600 to-teal-600',
-      borderColor: 'border-emerald-500/20',
-      bgColor: 'bg-emerald-500/10',
-    },
-  ];
-
-  const handleUpgrade = async () => {
-    if (!selectedTier) return;
-
-    setIsUpgrading(true);
-    try {
-      onUpgrade(selectedTier);
-    } finally {
-      setIsUpgrading(false);
-    }
-  };
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
-
-      <div className="relative bg-zinc-900 border border-white/10 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-purple-500 flex items-center justify-center">
-              <Rocket className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-white">Upgrade to Production</h2>
-              <p className="text-sm text-gray-400">{appName}</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/5"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-6">
-          <div className="mb-6 text-center">
-            <h3 className="text-xl font-semibold text-white mb-2">
-              Choose Your Production Tier
-            </h3>
-            <p className="text-gray-400 text-sm">
-              Regenerate your app with real integrations and production-grade code
-            </p>
-          </div>
-
-          {/* Pricing Tiers */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            {tiers.map((tier) => (
-              <button
-                key={tier.id}
-                onClick={() => setSelectedTier(tier.id)}
-                className={`relative p-5 rounded-xl border-2 transition-all text-left ${
-                  selectedTier === tier.id
-                    ? `${tier.borderColor} ${tier.bgColor}`
-                    : 'border-white/10 hover:border-white/20 bg-white/5'
-                }`}
-              >
-                {tier.recommended && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-medium rounded-full">
-                    Recommended
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-3xl">{tier.icon}</span>
-                  {selectedTier === tier.id && (
-                    <Check className="w-5 h-5 text-violet-400" />
-                  )}
-                </div>
-
-                <h4 className="text-lg font-semibold text-white mb-1">{tier.name}</h4>
-                <div className="mb-2">
-                  <span className="text-2xl font-bold text-white">{tier.price}</span>
-                  <span className="text-gray-500 text-sm ml-1">one-time</span>
-                </div>
-                <p className="text-xs text-gray-400 mb-4">{tier.description}</p>
-
-                <ul className="space-y-2">
-                  {tier.features.map((feature, i) => (
-                    <li key={i} className="flex items-start gap-2 text-xs text-gray-300">
-                      <Check className="w-3 h-3 text-green-400 shrink-0 mt-0.5" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </button>
-            ))}
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex gap-3">
-            <button
-              onClick={onClose}
-              className="flex-1 py-3 px-4 bg-white/10 text-white font-medium rounded-xl hover:bg-white/20 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleUpgrade}
-              disabled={!selectedTier || isUpgrading}
-              className={`flex-1 py-3 px-4 font-medium rounded-xl transition-all flex items-center justify-center gap-2 ${
-                selectedTier && !isUpgrading
-                  ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white hover:from-violet-500 hover:to-purple-500 shadow-lg shadow-violet-500/25'
-                  : 'bg-white/5 text-gray-500 cursor-not-allowed'
-              }`}
-            >
-              {isUpgrading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Upgrading...
-                </>
-              ) : (
-                <>
-                  <Rocket className="w-4 h-4" />
-                  Upgrade Now
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Info */}
-          <div className="mt-4 flex items-start gap-2 p-3 rounded-lg bg-violet-500/10 border border-violet-500/20">
-            <Sparkles className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
-            <p className="text-xs text-violet-300">
-              Your app will be regenerated with the selected tier&apos;s integrations. This takes about 30 seconds.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// MAIN COMPONENT
-// ============================================================================
 
 export default function AIWorkspace({
   projectName,
+  prompt = '',
+  initialFile,
   jobId,
   initialFiles,
   generationMode = 'SAAS',
   qualityReport = null,
 }: AIWorkspaceProps) {
-  // Parse initial files
-  const initialFileNodes =
-    initialFiles && initialFiles.length > 0
-      ? initialFiles.map((f) => ({
-          name: f.path.split('/').pop() || f.path,
-          path: f.path,
-          content: f.content,
-          language: f.language || detectLanguageFromPath(f.path),
-        }))
-      : [];
+  const appName = appNameFrom(prompt || projectName);
+  const initialNodes = useMemo(
+    () => (initialFiles ?? []).map((f) => toNode(f.path, f.content, f.language)),
+    [initialFiles],
+  );
+  const routes = useMemo(() => detectRoutes(initialNodes), [initialNodes]);
 
-  // Detect available routes
-  const availableRoutes = detectRoutes(initialFileNodes);
-
-  // Determine default route based on generation mode
-  const getDefaultRoute = () => {
-    if (generationMode === 'PERSONAL') {
-      return '/'; // Personal tools are single-page
-    }
-    // For SAAS/SAAS_UPGRADE, prefer dashboard if available, otherwise landing
-    return availableRoutes.find(r => r.path === '/dashboard')?.path || '/';
-  };
-
-  // =========================================================================
-  // STATE
-  // =========================================================================
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<'preview' | 'code' | 'terminal' | 'quality'>('preview');
-  const [files, setFiles] = useState<FileNode[]>(initialFileNodes);
-  const [selectedFile, setSelectedFile] = useState<FileNode | null>(
-    initialFileNodes.find((f) => f.path === 'app/page.tsx') || initialFileNodes[0] || null
+  // ---------------------------------------------------------------- state
+  const startFile = initialFile && initialNodes.some((f) => f.path === initialFile) ? initialFile : null;
+  const [view, setView] = useState<View>(startFile ? 'code' : 'preview');
+  const [assistantOpen, setAssistantOpen] = useState(true);
+  const [files, setFiles] = useState<FileNode[]>(initialNodes);
+  const [selectedPath, setSelectedPath] = useState<string | null>(
+    startFile ?? (initialNodes.find((f) => f.path === 'app/page.tsx') ?? initialNodes[0])?.path ?? null,
+  );
+  const [changed, setChanged] = useState<Set<string>>(new Set());
+  const [device, setDevice] = useState<Device>('desktop');
+  const [previewRoute, setPreviewRoute] = useState(
+    generationMode === 'PERSONAL' ? '/' : routes.find((r) => r.path === '/dashboard')?.path || '/',
   );
   const [sandboxUrl, setSandboxUrl] = useState('');
-  const [previewRoute, setPreviewRoute] = useState(getDefaultRoute());
-  const [terminalOutput, setTerminalOutput] = useState<string[]>([]);
-  const [isInstalling, setIsInstalling] = useState(false);
+  const [sandboxIssue, setSandboxIssue] = useState<string | null>(null);
   const [isContainerReady, setIsContainerReady] = useState(false);
+  const [terminal, setTerminal] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([]);
-
-  // Preview mode state
   const [previewMode, setPreviewMode] = useState<PreviewMode>('sandbox');
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
-  const [managedProjectId, setManagedProjectId] = useState<string | null>(null);
+  const [frameKey, setFrameKey] = useState(0);
 
-  // Modal States
-  const [showGoLiveModal, setShowGoLiveModal] = useState(false);
-  const [showDeployModal, setShowDeployModal] = useState(false);
-  const [showMonetizeModal, setShowMonetizeModal] = useState(false);
-  const [showPricingModal, setShowPricingModal] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    {
+      id: 0,
+      role: 'assistant',
+      content:
+        generationMode === 'PREVIEW'
+          ? `${appName} is ready. This free preview runs the whole interface with simulated APIs and sample data. Ask me for changes, or upgrade to rebuild it with real integrations.`
+          : `${appName} is ready. The preview runs in your browser, with data and sign-in simulated. Ask me for changes here, or go live to set up the real thing.`,
+    },
+  ]);
+  const [working, setWorking] = useState(false);
 
-  // Original prompt state (needed for upgrade)
-  const [originalPrompt, setOriginalPrompt] = useState<string>('');
+  const [goLiveOpen, setGoLiveOpen] = useState(false);
+  const [goLiveKey, setGoLiveKey] = useState(0);
+  const [deployOpen, setDeployOpen] = useState(false);
+  const [monetizeOpen, setMonetizeOpen] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [originalPrompt, setOriginalPrompt] = useState(prompt);
 
-  // =========================================================================
-  // REFS
-  // =========================================================================
   const webContainerRef = useRef<WebContainer | null>(null);
-  const terminalRef = useRef<HTMLDivElement>(null);
   const actionRunnerRef = useRef<ActionRunner | null>(null);
-  const isInitializingRef = useRef(false);
-  const hasInitializedRef = useRef(false);
+  const startedRef = useRef(false);
+  const terminalRef = useRef<HTMLDivElement>(null);
 
-  // =========================================================================
-  // TERMINAL OUTPUT HELPER
-  // =========================================================================
-  const addTerminalOutput = useCallback((line: string) => {
-    setTerminalOutput((prev) => [...prev, line]);
-    if (terminalRef.current) {
-      setTimeout(() => {
-        if (terminalRef.current) {
-          terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
-        }
-      }, 0);
-    }
+  const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
+
+  const log = useCallback((raw: string) => {
+    // Drop terminal colour and cursor codes; skip lines that were only codes.
+    const line = raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '').trimEnd();
+    // npm's spinner arrives as lines of a single - \ | or /.
+    if (!line.trim() || /^\s*[-\\|/]\s*$/.test(line)) return;
+    setTerminal((prev) => [...prev, line]);
+    setTimeout(() => terminalRef.current?.scrollTo({ top: terminalRef.current.scrollHeight }), 0);
   }, []);
 
-  // =========================================================================
-  // INITIALIZE WELCOME MESSAGE
-  // =========================================================================
+  // The assistant starts hidden on small screens, where it covers the preview.
   useEffect(() => {
-    if (messages.length === 0) {
-      const welcomeMessage = generationMode === 'PREVIEW'
-        ? `Welcome to your FREE preview! Your app "${projectName}" is ready.\n\nThis preview runs a full UI with simulated APIs, seeded data, and background activity so you can explore the complete experience. Click "Upgrade to Production" to regenerate with real integrations.`
-        : `Welcome to your workspace! Your app "${projectName}" is ready to preview.\n\nThis is a **sandbox preview** — database, auth, and APIs are simulated so everything works end-to-end. Click "Go Live" to provision real infrastructure.`;
+    const id = setTimeout(() => {
+      if (window.innerWidth < 1024) setAssistantOpen(false);
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
-      setMessages([
-        {
-          role: 'assistant',
-          content: welcomeMessage,
-          timestamp: new Date(),
-        },
-      ]);
-    }
-  }, [projectName, messages.length, generationMode]);
-
-  // =========================================================================
-  // FETCH ORIGINAL PROMPT (for PREVIEW mode upgrade)
-  // =========================================================================
+  // Free previews need the prompt to rebuild; older pages didn't pass it.
   useEffect(() => {
-    if (generationMode === 'PREVIEW' && jobId && !originalPrompt) {
-      const fetchPrompt = async () => {
-        try {
-          const response = await fetch(`/api/jobs/${jobId}`);
-          if (response.ok) {
-            const data = await response.json();
-            setOriginalPrompt(data.job?.prompt || '');
-          }
-        } catch (error) {
-          console.error('Failed to fetch original prompt:', error);
-        }
-      };
-      fetchPrompt();
-    }
+    if (generationMode !== 'PREVIEW' || originalPrompt || !jobId) return;
+    fetch(`/api/jobs/${jobId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.job?.prompt && setOriginalPrompt(d.job.prompt))
+      .catch((error) => console.error('Failed to fetch original prompt:', error));
   }, [generationMode, jobId, originalPrompt]);
 
-  // =========================================================================
-  // INITIALIZE WEBCONTAINER (WITH DOUBLE-INIT GUARD)
-  // =========================================================================
+  // ------------------------------------------------- sandbox (WebContainer)
   useEffect(() => {
-    if (files.length === 0) return;
+    // One attempt per page; edits are written into the running container.
+    if (startedRef.current || initialNodes.length === 0) return;
+    startedRef.current = true;
 
-    if (isInitializingRef.current || hasInitializedRef.current) {
-      console.log('⚠️ WebContainer init skipped (already initializing or initialized)');
-      return;
-    }
-
-    const initContainer = async () => {
-      isInitializingRef.current = true;
-
+    (async () => {
       try {
-        addTerminalOutput('🚀 Initializing sandbox workspace...');
-
-        const crossOriginIsolated =
-          typeof window !== 'undefined' && window.crossOriginIsolated;
-        addTerminalOutput(
-          `🔒 Cross-Origin Isolated: ${crossOriginIsolated ? '✅ YES' : '❌ NO'}`
-        );
-
-        if (!crossOriginIsolated) {
-          addTerminalOutput('⚠️ WebContainer requires cross-origin isolation');
-          addTerminalOutput('💡 Tip: Use "Go Live" for a fully functional preview');
-          isInitializingRef.current = false;
+        log('Starting the in-browser preview');
+        if (!window.crossOriginIsolated) {
+          log('This tab is not cross-origin isolated, which WebContainer needs.');
+          setSandboxIssue('This browser tab can’t run the in-browser preview (it isn’t cross-origin isolated).');
           return;
         }
-
-        addTerminalOutput('⚡ Booting WebContainer...');
         const container = await WebContainerManager.boot();
         webContainerRef.current = container;
+        actionRunnerRef.current = new ActionRunner(container, { onOutput: log });
 
-        actionRunnerRef.current = new ActionRunner(container, {
-          onOutput: addTerminalOutput,
-        });
-
-        addTerminalOutput('✅ WebContainer initialized');
-        addTerminalOutput('📦 Setting up project...');
-
-        const template = getNextJsTemplate(projectName);
         let allFiles = mergeWithTemplate(
-          template,
-          files.map((f) => ({ path: f.path, content: f.content }))
+          getNextJsTemplate(projectName),
+          initialNodes.map((f) => ({ path: f.path, content: f.content })),
         );
-
-        // Sanitize files for WebContainer compatibility
-        addTerminalOutput('🔧 Optimizing for WebContainer...');
+        log('Preparing files for the browser');
         allFiles = await sanitizeFilesForWebContainer(allFiles);
 
-        for (const file of allFiles) {
-          addTerminalOutput(`📄 ${file.path}`);
-        }
+        const actions: Action[] = allFiles.map((file) => ({ type: 'file', filePath: file.path, content: file.content }));
+        // --legacy-peer-deps so a peer conflict doesn't stop the install.
+        actions.push({ type: 'shell', content: 'npm install --legacy-peer-deps --no-fund --no-audit' });
+        actions.push({ type: 'start', content: SERVER_CMD });
 
-        const actions: Action[] = allFiles.map((file) => ({
-          type: 'file',
-          filePath: file.path,
-          content: file.content,
-        }));
-
-        // Use --legacy-peer-deps to bypass peer dependency conflicts
-        // This ensures npm install NEVER fails, matching bolt.new's reliability
-        actions.push({
-          type: 'shell',
-          content: 'npm install --legacy-peer-deps --no-fund --no-audit',
-        });
-
-        actions.push({
-          type: 'start',
-          content: 'npm run dev -- --port 3000 --hostname 0.0.0.0',
-        });
-
-        addTerminalOutput('🚀 Starting Next.js dev server...');
-        addTerminalOutput('⏳ This may take 30-60 seconds...');
-        setIsInstalling(true);
-
+        log('Installing packages and starting Next.js (30–60 seconds the first time)');
         container.on('server-ready', (port: number, url: string) => {
-          addTerminalOutput(`✅ Server ready on port ${port}`);
-          addTerminalOutput(`🌐 ${url}`);
-          addTerminalOutput('');
-          addTerminalOutput('📍 This is a SANDBOX preview.');
-          addTerminalOutput('   ⚠️  Some dependencies removed for browser compatibility');
-          addTerminalOutput('   ✅ APIs, auth, and data are fully simulated in-browser');
-          addTerminalOutput('   ✅ Click "Go Live" for full production deployment');
-          addTerminalOutput('   ✅ Or download to run locally with all features');
+          log(`Ready on port ${port}`);
+          log('Sandbox: some packages are swapped for browser-friendly ones, and data and sign-in are simulated.');
           setSandboxUrl(url);
-          setIsInstalling(false);
           setIsContainerReady(true);
         });
-
         await actionRunnerRef.current.runActions(actions);
-        hasInitializedRef.current = true;
       } catch (error) {
         console.error('WebContainer error:', error);
-        addTerminalOutput(`❌ Error: ${error}`);
-        addTerminalOutput('');
-        addTerminalOutput('💡 WebContainer Preview Failed');
-        addTerminalOutput('   This can happen due to browser compatibility or complex dependencies.');
-        addTerminalOutput('');
-        addTerminalOutput('   ✅ Solution 1: Click "Go Live" for production deployment');
-        addTerminalOutput('   ✅ Solution 2: Download project and run locally');
-        addTerminalOutput('   ✅ Solution 3: Try a different browser (Chrome recommended)');
-        setIsInstalling(false);
-      } finally {
-        isInitializingRef.current = false;
+        log(`Error: ${error}`);
+        setSandboxIssue('The in-browser preview couldn’t start. This happens with some browsers and dependencies.');
       }
-    };
+    })();
+  }, [initialNodes, projectName, log]);
 
-    initContainer();
-  }, [files, projectName, addTerminalOutput]);
-
-  // =========================================================================
-  // HANDLERS
-  // =========================================================================
-  const handleEditorChange = async (value: string | undefined) => {
-    if (!selectedFile || !value) return;
-
-    setFiles((prev) =>
-      prev.map((f) => (f.path === selectedFile.path ? { ...f, content: value } : f))
-    );
-    setSelectedFile({ ...selectedFile, content: value });
-
-    if (webContainerRef.current && isContainerReady) {
+  const writeToContainer = useCallback(
+    async (path: string, content: string) => {
+      const fs = webContainerRef.current?.fs;
+      if (!fs || !isContainerReady) return;
       try {
-        await webContainerRef.current.fs.writeFile(selectedFile.path, value);
+        const dir = path.split('/').slice(0, -1).join('/');
+        if (dir) await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(path, content);
       } catch (error) {
         console.error('File write error:', error);
       }
+    },
+    [isContainerReady],
+  );
+
+  // ------------------------------------------------------------- handlers
+  const handleEditorChange = (value: string | undefined) => {
+    if (!selectedFile || value === undefined) return;
+    setFiles((prev) => prev.map((f) => (f.path === selectedFile.path ? { ...f, content: value } : f)));
+    writeToContainer(selectedFile.path, value);
+  };
+
+  const openFile = (path: string) => {
+    setSelectedPath(path);
+    setChanged((prev) => {
+      const next = new Set(prev);
+      next.delete(path);
+      return next;
+    });
+    setView('code');
+    if (window.innerWidth < 1024) setAssistantOpen(false);
+  };
+
+  const sendChange = async (text: string) => {
+    const id = Date.now();
+    setMessages((m) => [...m, { id, role: 'user', content: text }]);
+    setWorking(true);
+    try {
+      const response = await fetch(`/api/creations/${jobId}/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || data.error || 'That change couldn’t be made.');
+
+      const updates: (ChangedFile & { content?: string })[] = data.updatedFiles ?? [];
+      setFiles((prev) => {
+        const byPath = new Map(prev.map((f) => [f.path, f]));
+        for (const u of updates) if (typeof u.content === 'string') byPath.set(u.path, toNode(u.path, u.content));
+        return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
+      });
+      setChanged((prev) => new Set([...prev, ...updates.map((u) => u.path)]));
+      for (const u of updates) {
+        if (typeof u.content === 'string') {
+          writeToContainer(u.path, u.content);
+          log(`${u.action === 'created' ? 'Created' : 'Edited'} ${u.path}`);
+        }
+      }
+      setMessages((m) => [
+        ...m,
+        {
+          id: id + 1,
+          role: 'assistant',
+          content: data.summary || `Changed ${updates.length} ${updates.length === 1 ? 'file' : 'files'}.`,
+          files: updates.map(({ path, action, reason }) => ({ path, action, reason })),
+        },
+      ]);
+    } catch (error) {
+      setMessages((m) => [
+        ...m,
+        { id: id + 1, role: 'assistant', content: error instanceof Error ? error.message : 'Something went wrong.', error: true },
+      ]);
+    } finally {
+      setWorking(false);
     }
   };
 
@@ -1123,7 +312,7 @@ export default function AIWorkspace({
     files.forEach((file) => zip.file(file.path, file.content));
     zip.file(
       'README.md',
-      `# ${projectName}\n\nGenerated by AutoForge\n\n## Setup\n\n1. Install dependencies: \`npm install\`\n2. Set up environment variables (see .env.example)\n3. Run development server: \`npm run dev\`\n\n## Environment Variables\n\nThis app uses:\n- Clerk for authentication\n- Supabase for database\n- Stripe for payments (optional)\n\nSee .env.example for required variables.`
+      `# ${projectName}\n\nGenerated by AutoForge\n\n## Setup\n\n1. Install dependencies: \`npm install\`\n2. Set up environment variables (see .env.example)\n3. Run development server: \`npm run dev\`\n\n## Environment Variables\n\nThis app uses:\n- Clerk for authentication\n- Supabase for database\n- Stripe for payments (optional)\n\nSee .env.example for required variables.`,
     );
     zip.file(
       '.env.example',
@@ -1143,513 +332,373 @@ STRIPE_WEBHOOK_SECRET=
 
 # App
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-`
+`,
     );
     const blob = await zip.generateAsync({ type: 'blob' });
     saveAs(blob, `${projectName.replace(/[^a-z0-9]/gi, '-').toLowerCase()}.zip`);
-    addTerminalOutput('📦 Project downloaded');
+    log('Project downloaded');
   };
+
+  const showingLive = previewMode === 'live' && !!liveUrl;
+  const baseUrl = showingLive ? liveUrl! : sandboxUrl;
+  const fullUrl = baseUrl ? `${baseUrl}${previewRoute}` : '';
 
   const handleCopyUrl = () => {
-    const baseUrl = previewMode === 'live' && liveUrl ? liveUrl : sandboxUrl;
-    if (baseUrl) {
-      const fullUrl = `${baseUrl}${previewRoute}`;
-      navigator.clipboard.writeText(fullUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    if (!fullUrl) return;
+    navigator.clipboard.writeText(fullUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
   };
 
-  const handleRestartServer = async () => {
-    if (actionRunnerRef.current) {
-      addTerminalOutput('🔄 Restarting server...');
-      setIsInstalling(true);
-      setSandboxUrl('');
-      await actionRunnerRef.current.restartServer(
-        'npm run dev -- --port 3000 --hostname 0.0.0.0'
-      );
-    }
-  };
-
-  const handleGoLiveSuccess = (url: string, projectId: string) => {
-    setLiveUrl(url);
-    setManagedProjectId(projectId);
-    setPreviewMode('live');
-    addTerminalOutput('');
-    addTerminalOutput('🎉 Your app is now LIVE!');
-    addTerminalOutput(`🌐 ${url}`);
-    addTerminalOutput('');
-    addTerminalOutput('✅ Database: Supabase (PostgreSQL)');
-    addTerminalOutput('✅ Auth: Clerk');
-    addTerminalOutput('✅ Payments: Stripe (test mode)');
-  };
-
-  const handleUpgradeToProduction = async (mode: 'PERSONAL' | 'SINGLE_USER' | 'SAAS') => {
-    if (!originalPrompt) {
-      addTerminalOutput('❌ Error: Could not retrieve original prompt');
+  const handleRestart = async () => {
+    if (!actionRunnerRef.current) {
+      setFrameKey((k) => k + 1);
       return;
     }
+    log('Restarting the server');
+    setSandboxUrl('');
+    await actionRunnerRef.current.restartServer(SERVER_CMD);
+  };
 
-    setShowPricingModal(false);
-    addTerminalOutput('');
-    addTerminalOutput('🚀 Upgrading to production...');
-    addTerminalOutput(`📊 Mode: ${mode}`);
-    addTerminalOutput('⏳ Regenerating with real integrations...');
+  const handleGoLiveSuccess = useCallback(
+    (url: string) => {
+      setLiveUrl(url);
+      setPreviewMode('live');
+      log(`Live at ${url}`);
+    },
+    [log],
+  );
 
+  const handleUpgrade = async (tier: UpgradeTier) => {
+    if (!originalPrompt) {
+      log('Error: could not find the original prompt');
+      return;
+    }
+    setUpgradeOpen(false);
+    log(`Rebuilding for production (${tier})`);
     try {
       const response = await fetch('/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: originalPrompt,
-          mode: mode,
-        }),
+        body: JSON.stringify({ prompt: originalPrompt, mode: tier }),
       });
-
       const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to upgrade');
-      }
-
-      addTerminalOutput('✅ Production generation started!');
-      addTerminalOutput(`🔗 Job ID: ${data.jobId}`);
-      addTerminalOutput('');
-      addTerminalOutput('🔄 Redirecting to progress...');
-
-      // Redirect to new workspace
-      setTimeout(() => {
-        window.location.href = `/generate/progress/${data.jobId}`;
-      }, 2000);
+      if (!response.ok) throw new Error(data.error || 'Failed to upgrade');
+      window.location.href = `/generate/progress/${data.jobId}`;
     } catch (error) {
-      addTerminalOutput(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      addTerminalOutput('');
-      addTerminalOutput('💡 Please try again or contact support');
+      log(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   };
 
-  // =========================================================================
-  // RENDER
-  // =========================================================================
+  const openGoLive = () => {
+    setGoLiveKey((k) => k + 1);
+    setGoLiveOpen(true);
+  };
+
+  // Measured facts for the brief card.
+  const facts = useMemo(() => {
+    const out: { label: string; tone?: 'good' | 'warn' }[] = [{ label: `${files.length} files` }];
+    if (qualityReport) {
+      const { validation, placeholders } = qualityReport.measured;
+      out.push({ label: `${validation.errors} validation ${validation.errors === 1 ? 'error' : 'errors'}`, tone: validation.errors ? 'warn' : 'good' });
+      out.push({ label: `${placeholders.count} ${placeholders.count === 1 ? 'placeholder' : 'placeholders'}`, tone: placeholders.count ? 'warn' : 'good' });
+    }
+    return out;
+  }, [files.length, qualityReport]);
+
+  const modeChip =
+    generationMode === 'PREVIEW'
+      ? { dot: 'bg-ember', label: 'Free preview' }
+      : liveUrl
+        ? { dot: 'bg-mint', label: 'Live' }
+        : { dot: 'bg-sun', label: 'Sandbox' };
+
+  // ----------------------------------------------------------------- render
   return (
-    <div className="h-screen flex bg-[#0A0A0B] text-white overflow-hidden">
-      {/* ================================================================== */}
-      {/* SIDEBAR */}
-      {/* ================================================================== */}
-      {sidebarOpen && (
-        <div className="w-80 border-r border-white/10 flex flex-col bg-[#111113]">
-          <div className="h-12 border-b border-white/10 flex items-center justify-between px-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-violet-400" />
-              <span className="font-medium text-sm">AI Assistant</span>
-            </div>
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="p-1 text-gray-400 hover:text-white rounded"
-            >
-              <PanelLeftClose className="w-4 h-4" />
+    <div className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
+      {/* Top bar */}
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-canvas px-3 md:px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Link href="/dashboard" aria-label="Dashboard" className="grid size-7 shrink-0 place-items-center rounded-lg bg-ink text-canvas">
+            <LogoMark className="size-4" />
+          </Link>
+          <span className="hidden text-ink-4 sm:inline">/</span>
+          <span className="hidden truncate text-sm font-medium sm:inline" title={appName}>{appName}</span>
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-md border border-line px-1.5 py-0.5 text-[11px] text-ink-3 sm:inline-flex">
+            <span className={cn('size-1.5 rounded-full', modeChip.dot)} />
+            {modeChip.label}
+          </span>
+          {!assistantOpen && (
+            <button onClick={() => setAssistantOpen(true)} className="ml-1 shrink-0 text-xs text-ink-3 hover:text-ink">
+              <span className="sm:hidden">Ask</span>
+              <span className="hidden sm:inline">Assistant</span>
             </button>
-          </div>
-
-          <Tabs defaultValue="chat" className="flex-1 flex flex-col">
-            <TabsList className="grid grid-cols-2 mx-4 mt-2 bg-white/5">
-              <TabsTrigger value="chat" className="text-xs">
-                <MessageSquare className="w-3 h-3 mr-1" />
-                Chat
-              </TabsTrigger>
-              <TabsTrigger value="files" className="text-xs">
-                <FolderTree className="w-3 h-3 mr-1" />
-                Files
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="chat" className="flex-1 flex flex-col m-0 p-0">
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                {messages.map((msg, i) => (
-                  <div
-                    key={i}
-                    className={`${
-                      msg.role === 'user'
-                        ? 'ml-8 bg-violet-500/20 rounded-lg p-3'
-                        : 'mr-8 bg-white/5 rounded-lg p-3'
-                    }`}
-                  >
-                    <p className="text-sm text-gray-200 whitespace-pre-wrap">{msg.content}</p>
-                    <p className="text-[10px] text-gray-500 mt-1">
-                      {typeof window !== 'undefined' ? msg.timestamp.toLocaleTimeString() : ''}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-4 border-t border-white/10">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Ask about your code..."
-                    className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-500"
-                  />
-                  <button className="p-2 bg-violet-600 rounded-lg hover:bg-violet-500 transition-colors">
-                    <Send className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="files" className="flex-1 overflow-y-auto m-0 p-0">
-              <FileTree
-                files={files}
-                selectedFile={selectedFile}
-                onSelectFile={setSelectedFile}
-              />
-            </TabsContent>
-          </Tabs>
+          )}
         </div>
-      )}
 
-      {/* ================================================================== */}
-      {/* MAIN CONTENT */}
-      {/* ================================================================== */}
-      <div className="flex-1 flex flex-col">
-        {/* Toolbar */}
-        <div className="h-12 border-b border-white/10 flex items-center px-4 gap-2 bg-[#111113]">
-          {!sidebarOpen && (
+        <nav className="flex shrink-0 items-center rounded-lg border border-line bg-surface-2 p-0.5" aria-label="Views">
+          {(['preview', 'code', 'quality', 'console'] as const).map((v) => (
             <button
-              onClick={() => setSidebarOpen(true)}
-              className="p-1.5 text-gray-400 hover:text-white rounded hover:bg-white/10"
+              key={v}
+              onClick={() => setView(v)}
+              aria-current={view === v ? 'page' : undefined}
+              className={cn(
+                'h-7 rounded-md px-2 text-xs capitalize transition-colors sm:px-2.5 md:px-3',
+                view === v ? 'bg-surface text-ink shadow-[var(--shadow-soft)]' : 'text-ink-3 hover:text-ink',
+                v === 'console' && 'hidden sm:block',
+              )}
             >
-              <PanelLeftOpen className="w-4 h-4" />
+              {v}
             </button>
-          )}
+          ))}
+        </nav>
 
-          {/* Tab Switcher */}
-          <div className="flex items-center gap-1 bg-white/5 rounded-lg p-1">
-            {(['preview', 'code', 'terminal', 'quality'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                  activeTab === tab
-                    ? 'bg-white/10 text-white'
-                    : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                {tab === 'preview' && <Eye className="w-3 h-3 inline mr-1" />}
-                {tab === 'code' && <Code className="w-3 h-3 inline mr-1" />}
-                {tab === 'terminal' && <Terminal className="w-3 h-3 inline mr-1" />}
-                {tab === 'quality' && <ClipboardCheck className="w-3 h-3 inline mr-1" />}
-                {tab.charAt(0).toUpperCase() + tab.slice(1)}
-              </button>
-            ))}
-          </div>
-
-          {/* Preview Mode Toggle (only show when preview tab is active and live URL exists) */}
-          {activeTab === 'preview' && liveUrl && (
-            <>
-              <div className="w-px h-5 bg-white/10" />
-              <div className="flex items-center gap-1 bg-white/5 rounded-lg p-1">
-                <button
-                  onClick={() => setPreviewMode('sandbox')}
-                  className={`px-2 py-1 rounded text-xs font-medium transition-colors ${
-                    previewMode === 'sandbox'
-                      ? 'bg-amber-500 text-black'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Sandbox
-                </button>
-                <button
-                  onClick={() => setPreviewMode('live')}
-                  className={`px-2 py-1 rounded text-xs font-medium transition-colors ${
-                    previewMode === 'live'
-                      ? 'bg-green-500 text-black'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Live
-                </button>
-              </div>
-            </>
-          )}
-
-          <div className="w-px h-5 bg-white/10" />
-
-          <button
-            onClick={handleDownload}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
-          >
-            <Download className="w-3 h-3" />
+        <div className="flex flex-1 items-center justify-end gap-1.5">
+          <button onClick={handleDownload} className="hidden h-8 rounded-lg px-3 text-xs text-ink-3 hover:bg-surface-2 hover:text-ink md:block">
             Download
           </button>
-
-          <button
-            onClick={handleRestartServer}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
-          >
-            <RefreshCw className="w-3 h-3" />
-            Restart
-          </button>
-
-          {/* Spacer */}
-          <div className="flex-1" />
-
-          {/* PREVIEW Mode: Upgrade to Production Button */}
           {generationMode === 'PREVIEW' ? (
-            <button
-              onClick={() => setShowPricingModal(true)}
-              className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-gradient-to-r from-violet-600 to-purple-600 text-white rounded-lg hover:from-violet-500 hover:to-purple-500 transition-all shadow-lg shadow-violet-500/25"
-            >
-              <Rocket className="w-3 h-3" />
-              Upgrade to Production
+            <button onClick={() => setUpgradeOpen(true)} className="h-8 rounded-lg bg-ember px-3.5 text-xs font-medium text-white hover:opacity-90">
+              Upgrade
+            </button>
+          ) : !liveUrl ? (
+            <button onClick={openGoLive} className="h-8 rounded-lg bg-ember px-3.5 text-xs font-medium text-white hover:opacity-90">
+              Go live
             </button>
           ) : (
             <>
-              {/* Go Live Button - PRIMARY ACTION (when not yet live) */}
-              {!liveUrl ? (
-                <button
-                  onClick={() => setShowGoLiveModal(true)}
-                  className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg hover:from-green-500 hover:to-emerald-500 transition-all shadow-lg shadow-green-500/25"
-                >
-                  <Zap className="w-3 h-3" />
-                  Go Live
-                </button>
-              ) : (
-                <>
-                  {/* Deploy Button */}
-                  <button
-                    onClick={() => setShowDeployModal(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
-                  >
-                    <Rocket className="w-3 h-3" />
-                    Deploy
-                  </button>
-
-                  {/* Monetize Button */}
-                  <button
-                    onClick={() => setShowMonetizeModal(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-gradient-to-r from-violet-600 to-purple-600 text-white rounded-lg hover:from-violet-500 hover:to-purple-500 transition-all"
-                  >
-                    <DollarSign className="w-3 h-3" />
-                    Monetize
-                  </button>
-                </>
-              )}
+              <button onClick={() => setDeployOpen(true)} className="h-8 rounded-lg border border-line-strong px-3 text-xs hover:border-ink-4">
+                Deploy
+              </button>
+              <button onClick={() => setMonetizeOpen(true)} className="h-8 rounded-lg bg-ember px-3.5 text-xs font-medium text-white hover:opacity-90">
+                Monetize
+              </button>
             </>
           )}
         </div>
+      </header>
 
-        {/* Content Area */}
-        <div className="flex-1 overflow-hidden flex flex-col">
-          {/* Preview Tab */}
-          {activeTab === 'preview' && (
-            <div className="h-full flex flex-col">
-              {/* Mode Banner */}
-              {generationMode === 'PREVIEW' ? (
-                <PreviewBanner onUpgrade={() => setShowPricingModal(true)} />
-              ) : (
-                <>
-                  {previewMode === 'sandbox' && !liveUrl && (
-                    <SandboxBanner onGoLive={() => setShowGoLiveModal(true)} />
-                  )}
-                  {previewMode === 'sandbox' && liveUrl && (
-                    <SandboxBanner onGoLive={() => setPreviewMode('live')} />
-                  )}
-                  {previewMode === 'live' && liveUrl && <LiveBanner url={liveUrl} />}
-                </>
-              )}
+      <div className="relative flex min-h-0 flex-1">
+        {/* Assistant */}
+        {assistantOpen && (
+          <aside className="absolute inset-0 z-30 w-full border-r border-line sm:w-[380px] lg:static lg:z-auto lg:w-[360px] lg:shrink-0 xl:w-[380px]">
+            <AssistantPanel
+              prompt={prompt}
+              facts={facts}
+              messages={messages}
+              working={working}
+              onSend={sendChange}
+              onOpenFile={openFile}
+              onOpenQuality={() => setView('quality')}
+              onHide={() => setAssistantOpen(false)}
+            />
+          </aside>
+        )}
 
-              {/* Route Tabs (for SAAS apps with multiple routes) */}
-              {availableRoutes.length > 1 && (
-                <div className="border-b border-white/10 bg-[#111113]">
-                  <div className="flex items-center gap-1 px-4 py-2">
-                    {availableRoutes.map((route) => (
+        {/* Main */}
+        <main className="flex min-w-0 flex-1 flex-col">
+          {view === 'preview' && (
+            <>
+              <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface px-3">
+                {routes.length > 1 && (
+                  <div className="hidden items-center gap-0.5 md:flex">
+                    {routes.map((r) => (
                       <button
-                        key={route.path}
-                        onClick={() => setPreviewRoute(route.path)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 ${
-                          previewRoute === route.path
-                            ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
-                            : 'text-gray-400 hover:text-white hover:bg-white/5'
-                        }`}
+                        key={r.path}
+                        onClick={() => setPreviewRoute(r.path)}
+                        className={cn('h-7 rounded-md px-2.5 text-xs', previewRoute === r.path ? 'bg-surface-2 text-ink' : 'text-ink-3 hover:text-ink')}
                       >
-                        <span>{route.icon}</span>
-                        <span>{route.label}</span>
+                        {r.label}
+                      </button>
+                    ))}
+                    <span className="mx-1 h-4 w-px bg-line" />
+                  </div>
+                )}
+
+                <div className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-canvas px-2.5">
+                  <span className={cn('size-1.5 shrink-0 rounded-full', showingLive ? 'bg-mint' : sandboxUrl ? 'bg-sun' : 'bg-ink-4')} />
+                  <span className="truncate font-mono text-[11px] text-ink-3">
+                    {fullUrl ? (
+                      <>
+                        <span className="text-ink-4">{baseUrl.replace(/^https?:\/\//, '')}</span>
+                        <span className="text-ink">{previewRoute}</span>
+                      </>
+                    ) : (
+                      'starting…'
+                    )}
+                  </span>
+                </div>
+
+                {liveUrl && (
+                  <div className="flex items-center rounded-md border border-line p-0.5 text-[11px]">
+                    {(['sandbox', 'live'] as const).map((m) => (
+                      <button
+                        key={m}
+                        onClick={() => setPreviewMode(m)}
+                        className={cn('h-6 rounded px-2 capitalize', previewMode === m ? 'bg-surface-2 text-ink' : 'text-ink-3')}
+                      >
+                        {m}
                       </button>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* URL Bar */}
-              {(sandboxUrl || liveUrl) && (
-                <div className="h-10 border-b border-white/10 flex items-center px-4 gap-2 bg-[#111113]">
-                  <div className="flex-1 flex items-center gap-2 bg-white/5 rounded-lg px-3 py-1.5">
-                    <div
-                      className={`w-2 h-2 rounded-full ${
-                        previewMode === 'live' && liveUrl ? 'bg-green-400' : 'bg-amber-400'
-                      }`}
-                    />
-                    <span className="text-xs text-gray-400 truncate">
-                      {previewMode === 'live' && liveUrl
-                        ? `${liveUrl}${previewRoute}`
-                        : `${sandboxUrl}${previewRoute}`}
-                    </span>
-                  </div>
-                  <button
-                    onClick={handleCopyUrl}
-                    className="p-1.5 text-gray-400 hover:text-white rounded hover:bg-white/10"
-                  >
-                    {copied ? (
-                      <Check className="w-4 h-4 text-green-400" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
+                <div className="hidden items-center rounded-md border border-line p-0.5 text-[11px] sm:flex" role="radiogroup" aria-label="Preview size">
+                  {(['desktop', 'tablet', 'phone'] as const).map((d) => (
+                    <button
+                      key={d}
+                      role="radio"
+                      aria-checked={device === d}
+                      onClick={() => setDevice(d)}
+                      className={cn('h-6 rounded px-2 capitalize', device === d ? 'bg-surface-2 text-ink' : 'text-ink-3 hover:text-ink')}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center text-xs">
+                  <button onClick={handleCopyUrl} disabled={!fullUrl} className="h-7 rounded-md px-2 text-ink-3 hover:text-ink disabled:opacity-40">
+                    {copied ? 'Copied' : 'Copy'}
                   </button>
-                  <a
-                    href={previewMode === 'live' && liveUrl
-                      ? `${liveUrl}${previewRoute}`
-                      : `${sandboxUrl}${previewRoute}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-1.5 text-gray-400 hover:text-white rounded hover:bg-white/10"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
+                  {fullUrl ? (
+                    <a href={fullUrl} target="_blank" rel="noopener noreferrer" className="h-7 rounded-md px-2 leading-7 text-ink-3 hover:text-ink">
+                      Open
+                    </a>
+                  ) : null}
+                  <button onClick={handleRestart} className="hidden h-7 rounded-md px-2 text-ink-3 hover:text-ink md:block">
+                    Restart
+                  </button>
                 </div>
-              )}
-
-              {/* Preview Content */}
-              <div className="flex-1 bg-white">
-                {isInstalling ? (
-                  <div className="h-full flex flex-col items-center justify-center bg-[#1A1A1C]">
-                    <Loader2 className="w-8 h-8 text-violet-400 animate-spin mb-4" />
-                    <p className="text-gray-400 text-sm">Starting development server...</p>
-                    <p className="text-gray-500 text-xs mt-1">This may take 30-60 seconds</p>
-                  </div>
-                ) : previewMode === 'live' && liveUrl ? (
-                  <iframe
-                    key={`live-${previewRoute}`}
-                    src={`${liveUrl}${previewRoute}`}
-                    className="w-full h-full border-0"
-                    sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
-                  />
-                ) : sandboxUrl ? (
-                  <iframe
-                    key={`sandbox-${previewRoute}`}
-                    src={`${sandboxUrl}${previewRoute}`}
-                    className="w-full h-full border-0"
-                    sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
-                    allow="cross-origin-isolated"
-                  />
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center bg-[#1A1A1C]">
-                    <Eye className="w-8 h-8 text-gray-600 mb-4" />
-                    <p className="text-gray-400 text-sm">Preview will appear here</p>
-                    <p className="text-gray-500 text-xs mt-2">
-                      Or click &quot;Go Live&quot; to provision real infrastructure
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Code Tab */}
-          {activeTab === 'code' && (
-            <div className="h-full flex">
-              <div className="w-48 border-r border-white/10 overflow-y-auto bg-[#111113]">
-                <FileTree
-                  files={files}
-                  selectedFile={selectedFile}
-                  onSelectFile={setSelectedFile}
-                />
               </div>
 
-              <div className="flex-1">
-                {selectedFile ? (
-                  <Editor
-                    height="100%"
-                    language={selectedFile.language}
-                    value={selectedFile.content}
-                    onChange={handleEditorChange}
-                    theme="vs-dark"
-                    options={{
-                      minimap: { enabled: false },
-                      fontSize: 13,
-                      lineNumbers: 'on',
-                      scrollBeyondLastLine: false,
-                      wordWrap: 'on',
-                      padding: { top: 16 },
-                      automaticLayout: true,
-                    }}
-                  />
-                ) : (
-                  <div className="h-full flex items-center justify-center bg-[#1E1E1E]">
-                    <p className="text-gray-500">Select a file to edit</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Quality Tab */}
-          {activeTab === 'quality' && <QualityReportPanel report={qualityReport} />}
-
-          {/* Terminal Tab */}
-          {activeTab === 'terminal' && (
-            <div
-              ref={terminalRef}
-              className="h-full overflow-y-auto bg-[#0D0D0D] p-4 font-mono text-xs"
-            >
-              {terminalOutput.map((line, i) => (
-                <div key={i} className="text-gray-300 whitespace-pre-wrap">
-                  {line}
+              <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-sunken bg-grid-faint p-3 md:p-5">
+                <div
+                  className={cn(
+                    'relative flex h-full flex-col overflow-hidden border border-line-strong bg-surface shadow-[var(--shadow-lift)] transition-[width] duration-500',
+                    device === 'desktop' && 'w-full rounded-xl',
+                    device === 'tablet' && 'w-[820px] max-w-full rounded-2xl',
+                    device === 'phone' && 'h-[min(780px,100%)] w-[390px] max-w-full rounded-[28px]',
+                  )}
+                >
+                  {fullUrl ? (
+                    <iframe
+                      key={`${previewMode}-${previewRoute}-${frameKey}`}
+                      src={fullUrl}
+                      title={`${appName} preview`}
+                      className="h-full w-full border-0 bg-white"
+                      sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
+                      allow={showingLive ? undefined : 'cross-origin-isolated'}
+                    />
+                  ) : sandboxIssue ? (
+                    <div className="grid h-full place-items-center p-8 text-center">
+                      <div className="max-w-sm">
+                        <p className="font-display text-3xl italic leading-tight">The preview can&apos;t run here.</p>
+                        <p className="mt-3 text-sm text-ink-3">{sandboxIssue}</p>
+                        <p className="mt-1 text-sm text-ink-3">The code is fine. You can still edit it, go live, or run it on your machine.</p>
+                        <div className="mt-6 flex justify-center gap-2">
+                          {generationMode !== 'PREVIEW' && !liveUrl && (
+                            <button onClick={openGoLive} className="h-9 rounded-lg bg-ember px-4 text-sm font-medium text-white hover:opacity-90">Go live</button>
+                          )}
+                          <button onClick={handleDownload} className="h-9 rounded-lg border border-line-strong px-4 text-sm hover:border-ink-4">Download code</button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="relative grid h-full place-items-center overflow-hidden p-8">
+                      <MiniSketch prompt={prompt || projectName} state="filled" className="pointer-events-none absolute inset-6 opacity-40" />
+                      <div className="relative max-w-sm rounded-xl border border-line bg-surface/95 p-5 text-center shadow-[var(--shadow-soft)]">
+                        <p className="flex items-center justify-center gap-2 text-sm font-medium">
+                          <span className="size-1.5 animate-pulse rounded-full bg-ember" />
+                          Starting the preview
+                        </p>
+                        <p className="mt-1 text-xs text-ink-3">Installing packages takes 30–60 seconds the first time.</p>
+                        {terminal.length > 0 && (
+                          <div className="mt-4 space-y-0.5 text-left font-mono text-[11px] text-ink-4">
+                            {terminal.slice(-3).map((line, i) => (
+                              <p key={`${terminal.length}-${i}`} className="truncate">{line}</p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              ))}
-              {terminalOutput.length === 0 && (
-                <div className="text-gray-600">Terminal output will appear here...</div>
+              </div>
+            </>
+          )}
+
+          {view === 'code' && (
+            <div className="flex min-h-0 flex-1 bg-[#12110f]">
+              <div className="hidden w-60 shrink-0 overflow-y-auto border-r border-white/10 bg-[#161512] sm:block">
+                <p className="px-4 pb-1 pt-3 text-[11px] text-[#7d776c]">{files.length} files</p>
+                <FileTree files={files} selected={selectedPath} onSelect={(f) => openFile(f.path)} highlight={changed} />
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/10 px-4 font-mono text-[11px] text-[#b3ada2]">
+                  <span className="truncate">{selectedFile?.path ?? 'No file selected'}</span>
+                  {selectedFile && <span className="text-[#7d776c]">{selectedFile.language}</span>}
+                </div>
+                <div className="min-h-0 flex-1">
+                  {selectedFile ? (
+                    <Editor
+                      height="100%"
+                      path={selectedFile.path}
+                      language={selectedFile.language}
+                      value={selectedFile.content}
+                      onChange={handleEditorChange}
+                      theme="vs-dark"
+                      options={{
+                        minimap: { enabled: false },
+                        fontSize: 13,
+                        lineNumbers: 'on',
+                        scrollBeyondLastLine: false,
+                        wordWrap: 'on',
+                        padding: { top: 16 },
+                        automaticLayout: true,
+                      }}
+                    />
+                  ) : (
+                    <div className="grid h-full place-items-center text-sm text-[#7d776c]">Pick a file on the left.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {view === 'quality' && (
+            <div className="min-h-0 flex-1">
+              <QualityReportPanel report={qualityReport} />
+            </div>
+          )}
+
+          {view === 'console' && (
+            <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto bg-[#12110f] p-4 font-mono text-xs leading-relaxed">
+              {terminal.length === 0 ? (
+                <p className="text-[#7d776c]">Output from the preview appears here.</p>
+              ) : (
+                terminal.map((line, i) => (
+                  <p key={i} className="flex gap-4 whitespace-pre-wrap text-[#d6d0c4]">
+                    <span className="w-8 shrink-0 select-none text-right text-[#5c574f]">{i + 1}</span>
+                    <span className="min-w-0">{line}</span>
+                  </p>
+                ))
               )}
             </div>
           )}
-        </div>
+        </main>
       </div>
 
-      {/* ================================================================== */}
-      {/* MODALS */}
-      {/* ================================================================== */}
-      <GoLiveModal
-        isOpen={showGoLiveModal}
-        onClose={() => setShowGoLiveModal(false)}
-        jobId={jobId}
-        appName={projectName}
-        onSuccess={handleGoLiveSuccess}
-      />
-
+      <GoLiveModal key={goLiveKey} isOpen={goLiveOpen} onClose={() => setGoLiveOpen(false)} jobId={jobId} appName={appName} onSuccess={handleGoLiveSuccess} />
       <DeployModal
-        isOpen={showDeployModal}
-        onClose={() => setShowDeployModal(false)}
+        isOpen={deployOpen}
+        onClose={() => setDeployOpen(false)}
         jobId={jobId}
         appName={projectName}
-        onDeploySuccess={(url: string) => {
-          addTerminalOutput(`✅ Deployed to: ${url}`);
-        }}
+        onDeploySuccess={(url: string) => log(`Deployed to ${url}`)}
       />
-
-      <MonetizeModal
-        isOpen={showMonetizeModal}
-        onClose={() => setShowMonetizeModal(false)}
-        generationJobId={jobId}
-        appName={projectName}
-      />
-
-      <PricingModal
-        isOpen={showPricingModal}
-        onClose={() => setShowPricingModal(false)}
-        jobId={jobId}
-        appName={projectName}
-        originalPrompt={originalPrompt}
-        onUpgrade={handleUpgradeToProduction}
-      />
+      <MonetizeModal isOpen={monetizeOpen} onClose={() => setMonetizeOpen(false)} generationJobId={jobId} appName={projectName} />
+      <UpgradeModal isOpen={upgradeOpen} onClose={() => setUpgradeOpen(false)} appName={appName} onUpgrade={handleUpgrade} />
     </div>
   );
 }

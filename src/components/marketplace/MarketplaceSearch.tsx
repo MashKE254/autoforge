@@ -38,19 +38,19 @@ export function MarketplaceSearch({ initialQuery = '' }: MarketplaceSearchProps)
     <div className="relative max-w-2xl mx-auto">
       <form onSubmit={handleSearch} className="relative">
         <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-ink-3" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search apps..."
-            className="w-full pl-12 pr-12 py-4 text-base bg-white/[0.05] border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all text-white placeholder:text-gray-500"
+            className="w-full pl-12 pr-12 py-4 text-base bg-surface border border-line rounded-lg focus:outline-none focus:ring-2 focus:ring-ember focus:border-transparent transition-all text-ink placeholder:text-ink-4"
           />
           {query && (
             <button
               type="button"
               onClick={handleClear}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink transition-colors"
             >
               <X className="h-5 w-5" />
             </button>

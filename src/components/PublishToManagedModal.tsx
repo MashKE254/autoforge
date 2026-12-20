@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Loader2, Check, ExternalLink, Rocket, Database, Cloud, Zap } from 'lucide-react';
+import { Loader2, Check, Database } from 'lucide-react';
 
 interface PublishToManagedModalProps {
   isOpen: boolean;
@@ -110,7 +110,6 @@ export default function PublishToManagedModal({
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Rocket className="w-5 h-5 text-blue-600" />
             Publish to AutoForge
           </DialogTitle>
           <DialogDescription>
@@ -141,36 +140,31 @@ export default function PublishToManagedModal({
                   pattern="[a-z0-9-]+"
                   className="flex-1"
                 />
-                <span className="text-sm text-gray-500">.autoforge.app</span>
+                <span className="text-sm text-ink-4">.autoforge.app</span>
               </div>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-ink-4">
                 Only lowercase letters, numbers, and hyphens
               </p>
             </div>
 
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-3">
-              <h4 className="font-semibold text-sm text-blue-900">
+            <div className="bg-sky border border-sky rounded-lg p-4 space-y-3">
+              <h4 className="font-semibold text-sm text-sky">
                 What You Get (Included!)
               </h4>
-              <ul className="space-y-2 text-sm text-blue-800">
+              <ul className="space-y-2 text-sm text-sky">
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-blue-600" />
                   <span>Multi-tenant PostgreSQL database (isolated schema)</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-blue-600" />
                   <span>AI API proxy (no API keys needed)</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-blue-600" />
                   <span>Automatic deployment to Vercel</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-blue-600" />
                   <span>Custom subdomain: {subdomain || 'your-app'}.autoforge.app</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-blue-600" />
                   <span>Usage tracking & analytics</span>
                 </li>
               </ul>
@@ -183,9 +177,8 @@ export default function PublishToManagedModal({
               <Button
                 onClick={handlePublish}
                 disabled={!subdomain || !appName}
-                className="bg-blue-600 hover:bg-blue-700"
+                className="bg-sky hover:bg-sky/85"
               >
-                <Rocket className="w-4 h-4 mr-2" />
                 Publish Now
               </Button>
             </div>
@@ -195,15 +188,15 @@ export default function PublishToManagedModal({
         {(deploymentStep === 'provisioning' || deploymentStep === 'database' || deploymentStep === 'deploying') && (
           <div className="py-8">
             <div className="flex flex-col items-center justify-center space-y-6">
-              <Loader2 className="w-12 h-12 animate-spin text-blue-600" />
+              <Loader2 className="w-12 h-12 animate-spin text-sky" />
 
               <div className="text-center">
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                <h3 className="text-lg font-semibold text-ink mb-2">
                   {deploymentStep === 'provisioning' && 'Setting up infrastructure...'}
                   {deploymentStep === 'database' && 'Provisioning database...'}
                   {deploymentStep === 'deploying' && 'Deploying to production...'}
                 </h3>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-ink-4">
                   This usually takes 30-60 seconds
                 </p>
               </div>
@@ -211,17 +204,17 @@ export default function PublishToManagedModal({
               <div className="w-full max-w-md space-y-3">
                 <DeploymentStepIndicator
                   label="Create managed app"
-                  icon={<Rocket className="w-4 h-4" />}
+                  icon={null}
                   status={deploymentStep === 'provisioning' ? 'active' : 'complete'}
                 />
                 <DeploymentStepIndicator
                   label="Provision database schema"
-                  icon={<Database className="w-4 h-4" />}
+                  icon={null}
                   status={deploymentStep === 'database' ? 'active' : deploymentStep === 'deploying' ? 'complete' : 'pending'}
                 />
                 <DeploymentStepIndicator
                   label="Deploy to Vercel"
-                  icon={<Cloud className="w-4 h-4" />}
+                  icon={null}
                   status={deploymentStep === 'deploying' ? 'active' : 'pending'}
                 />
               </div>
@@ -232,35 +225,32 @@ export default function PublishToManagedModal({
         {deploymentStep === 'complete' && (
           <div className="py-8">
             <div className="flex flex-col items-center justify-center space-y-6">
-              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
-                <Check className="w-8 h-8 text-green-600" />
+              <div className="w-16 h-16 bg-mint rounded-full flex items-center justify-center">
               </div>
 
               <div className="text-center">
-                <h3 className="text-xl font-bold text-gray-900 mb-2">
-                  🎉 Your App is Live!
+                <h3 className="text-xl font-bold text-ink mb-2">
+                  Your App is Live!
                 </h3>
-                <p className="text-sm text-gray-600 mb-4">
+                <p className="text-sm text-ink-4 mb-4">
                   Your app has been deployed and is ready to use
                 </p>
 
-                <div className="bg-gray-50 rounded-lg p-4 mb-4">
-                  <p className="text-xs text-gray-500 mb-2">Live URL:</p>
+                <div className="bg-surface-2 rounded-lg p-4 mb-4">
+                  <p className="text-xs text-ink-4 mb-2">Live URL:</p>
                   <a
                     href={deploymentUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-600 hover:text-blue-700 font-medium flex items-center justify-center gap-2"
+                    className="text-sky hover:text-sky/85 font-medium flex items-center justify-center gap-2"
                   >
                     {subdomain}.autoforge.app
-                    <ExternalLink className="w-4 h-4" />
                   </a>
                 </div>
               </div>
 
               <div className="w-full max-w-md space-y-2 text-sm">
-                <div className="flex items-start gap-2 text-gray-600">
-                  <Zap className="w-4 h-4 mt-0.5 text-yellow-600" />
+                <div className="flex items-start gap-2 text-ink-4">
                   <div>
                     <strong>What&apos;s included:</strong>
                     <ul className="mt-1 space-y-1 text-xs">
@@ -279,9 +269,8 @@ export default function PublishToManagedModal({
                 </Button>
                 <Button
                   onClick={() => window.open(deploymentUrl, '_blank')}
-                  className="bg-blue-600 hover:bg-blue-700"
+                  className="bg-sky hover:bg-sky/85"
                 >
-                  <ExternalLink className="w-4 h-4 mr-2" />
                   Visit Your App
                 </Button>
               </div>
@@ -292,15 +281,15 @@ export default function PublishToManagedModal({
         {deploymentStep === 'error' && (
           <div className="py-8">
             <div className="flex flex-col items-center justify-center space-y-4">
-              <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center">
-                <span className="text-3xl">❌</span>
+              <div className="w-16 h-16 bg-danger rounded-full flex items-center justify-center">
+                <span className="text-3xl"></span>
               </div>
 
               <div className="text-center">
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                <h3 className="text-lg font-semibold text-ink mb-2">
                   Deployment Failed
                 </h3>
-                <p className="text-sm text-gray-600 mb-4">
+                <p className="text-sm text-ink-4 mb-4">
                   {error}
                 </p>
               </div>
@@ -335,10 +324,10 @@ function DeploymentStepIndicator({
       <div
         className={`w-8 h-8 rounded-full flex items-center justify-center ${
           status === 'complete'
-            ? 'bg-green-100 text-green-600'
+            ? 'bg-mint text-mint'
             : status === 'active'
-            ? 'bg-blue-100 text-blue-600'
-            : 'bg-gray-100 text-gray-400'
+            ? 'bg-sky text-sky'
+            : 'bg-surface-2 text-ink-3'
         }`}
       >
         {status === 'complete' ? (
@@ -352,8 +341,8 @@ function DeploymentStepIndicator({
       <span
         className={`text-sm font-medium ${
           status === 'complete' || status === 'active'
-            ? 'text-gray-900'
-            : 'text-gray-500'
+            ? 'text-ink'
+            : 'text-ink-4'
         }`}
       >
         {label}
